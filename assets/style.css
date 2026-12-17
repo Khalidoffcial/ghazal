@@ -1953,6 +1953,28 @@ a {
   background: var(--bg);
 }
 
+.lv-badge--draft {
+  background: #fdf3d6;
+  color: #8a6a12;
+}
+
+.lv-preview-badge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 7px 12px;
+  background: #8a6a12;
+  color: #fff8e6;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
 /* -------------------------------------------------------------- رمز QR */
 
 .lv-qr {

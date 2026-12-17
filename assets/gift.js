@@ -666,14 +666,23 @@ const start = async () => {
   }
 
   const match = /^\/p\/([A-Za-z0-9_-]{16,40})\/?$/.exec(window.location.pathname);
+  const previewKey = new URLSearchParams(window.location.search).get("preview") || "";
   if (!match) {
     container.innerHTML = gate("لا توجد صفحة بهذا الرابط", "الرابط قد يكون ناقصًا.");
     return;
   }
   try {
-    const response = await fetch(`/api/page?id=${encodeURIComponent(match[1])}`, { cache: "no-store" });
+    const query = `/api/page?id=${encodeURIComponent(match[1])}${
+      previewKey ? `&preview=${encodeURIComponent(previewKey)}` : ""
+    }`;
+    const response = await fetch(query, { cache: "no-store" });
     if (response.status === 410) {
-      container.innerHTML = gate("انتهت هذه الصفحة", "الصفحات تبقى مفتوحة ستة أشهر، ثم تُقفل وتُحذف صورها.");
+      const body = await response.json().catch(() => ({}));
+      if (body && body.error === "draft") {
+        container.innerHTML = gate("الصفحة لم تُنشر بعد", "صاحبها لسه بيراجعها. افتحها من رابط المعاينة اللي عنده.");
+        return;
+      }
+      container.innerHTML = gate("انتهت هذه الصفحة", "انتهت المدة اللي اختارها صاحبها، فتُقفل وتُحذف صورها.");
       return;
     }
     if (!response.ok) {
@@ -683,6 +692,12 @@ const start = async () => {
     const payload = await response.json();
     payload.id = match[1];
     mountGift(container, payload);
+    if (payload.preview) {
+      const badge = document.createElement("p");
+      badge.className = "lv-preview-badge";
+      badge.textContent = "معاينة — الصفحة لم تُنشر بعد";
+      document.body.appendChild(badge);
+    }
   } catch (error) {
     container.innerHTML = gate("تعذّر فتح الصفحة", "تحقّق من الاتصال وحاول مرة أخرى.");
   }

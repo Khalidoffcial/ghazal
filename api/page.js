@@ -108,6 +108,18 @@ export default async function handler(req, res) {
     if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
     const record = await findRecord(id);
     if (!record) return json(res, 404, { ok: false, error: "not_found" });
+    // المسودة تُقرأ بمفتاح المعاينة وحده، فلا تصبح صفحة عامة قبل النشر.
+    if (record.status === "draft") {
+      const given = str(query.preview, 40);
+      if (!record.previewKey || given !== record.previewKey) {
+        return json(res, 410, { ok: false, error: "draft" });
+      }
+      if (new Date(record.expiresAt).getTime() <= Date.now()) {
+        await purge(id);
+        return json(res, 410, { ok: false, error: "expired" });
+      }
+      return json(res, 200, { ...publicView(record), preview: true });
+    }
     if (record.status !== "live") return json(res, 410, { ok: false, error: "revoked" });
     if (new Date(record.expiresAt).getTime() <= Date.now()) {
       await purge(id);

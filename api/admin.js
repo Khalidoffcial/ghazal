@@ -112,7 +112,8 @@ const adminRow = (record, origin) => ({
   createdAt: record.createdAt,
   expiresAt: record.expiresAt,
   days: record.days || 180,
-  status: isLive(record) ? "live" : "revoked",
+  status: record.status === "draft" ? "draft" : isLive(record) ? "live" : "revoked",
+  previewUrl: record.previewKey ? `${origin}/p/${record.id}?preview=${record.previewKey}` : "",
   tier: record.tier,
   data: record.data,
   music: record.music || null,
@@ -193,7 +194,10 @@ const save = async (req, res, origin, existingId) => {
     updatedAt: now,
     expiresAt: new Date(Date.now() + days * 86400000).toISOString(),
     days,
-    status: "live",
+    // الصفحة الجديدة تُولد مسودة: تُرى بالمعاينة، ولا يفتحها أحد غير صاحبها
+    // حتى ينشرها. التعديل يحفظ حالة الصفحة كما هي.
+    status: previous ? previous.status : "draft",
+    previewKey: (previous && previous.previewKey) || newId(12),
     tier: tier.id,
     data: cleaned.data,
     music,
@@ -215,7 +219,10 @@ const save = async (req, res, origin, existingId) => {
     ok: true,
     id,
     url: `${origin}/p/${id}`,
+    previewUrl: `${origin}/p/${id}?preview=${record.previewKey}`,
+    status: record.status,
     expiresAt: record.expiresAt,
+    days: record.days,
     tier: tier.id,
   });
 };
@@ -342,6 +349,19 @@ export default async function handler(req, res) {
       const next = { ...record, expiresAt: new Date(from + add * 86400000).toISOString(), days: add };
       await writeRecord(next);
       return json(res, 200, { ok: true, id, expiresAt: next.expiresAt, days: next.days });
+    }
+
+    if (action === "publish") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      if (new Date(record.expiresAt).getTime() <= Date.now()) {
+        return json(res, 410, { ok: false, error: "expired", message: "انتهى أجل الصفحة قبل النشر." });
+      }
+      const next = { ...record, status: "live", publishedAt: record.publishedAt || new Date().toISOString() };
+      await writeRecord(next);
+      return json(res, 200, { ok: true, id, url: `${origin}/p/${id}`, status: "live" });
     }
 
     if (action === "revoke" || action === "delete") {

@@ -662,7 +662,18 @@ const showResult = (data) => {
   const box = document.getElementById("result");
   if (!box) return;
   box.hidden = false;
-  box.innerHTML = `
+  const draft = data.status === "draft";
+  box.innerHTML = draft
+    ? `
+    <h2>الصفحة جاهزة — للمعاينة</h2>
+    <code class="lv-link">${esc(data.previewUrl)}</code>
+    <div class="lv-adm__row">
+      <button class="lv-btn lv-btn--mini" type="button" data-copy="preview">انسخ رابط المعاينة</button>
+      <a class="lv-btn lv-btn--ghost lv-btn--mini" href="${esc(data.previewUrl)}" target="_blank" rel="noopener noreferrer">افتح المعاينة</a>
+      <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-publish="${esc(data.id)}">انشر بعد الدفع</button>
+    </div>
+    <p class="lv-adm__note">الرابط ده للمعاينة بس: مش مفتوح لأي حد ومش بيفتح بالرابط العادي. تبعت لصاحبها بعد ما تنشرها. تنتهي ${esc(arabicDate(data.expiresAt))}.</p>`
+    : `
     <h2>رابط الصفحة</h2>
     <code class="lv-link">${esc(data.url)}</code>
     <div class="lv-adm__row">
@@ -673,10 +684,25 @@ const showResult = (data) => {
     <p class="lv-adm__note">تبقى مفتوحة حتى ${esc(arabicDate(data.expiresAt))}. أرسلها للعميل على واتساب.</p>`;
 
   const message = `أهلاً، صفحتك جاهزة 🎁\n${data.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`;
+  const publish = box.querySelector("[data-publish]");
+  if (publish) {
+    publish.addEventListener("click", async () => {
+      publish.disabled = true;
+      const { ok, data: result } = await call("publish", { id: data.id });
+      if (!ok) {
+        publish.disabled = false;
+        note(result.message || "تعذّر النشر.", "bad");
+        return;
+      }
+      note("الصفحة اتنشرت.", "ok");
+      showResult({ ...data, status: "live", url: result.url || data.url });
+      await refresh();
+    });
+  }
   box.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
       const what = button.getAttribute("data-copy");
-      const done = await copy(what === "link" ? data.url : message);
+      const done = await copy(what === "preview" ? data.previewUrl : what === "link" ? data.url : message);
       note(done ? "نسخت." : "تعذّر النسخ. حدّد النص يدويًا.", done ? "ok" : "bad");
     });
   });
@@ -819,7 +845,9 @@ const rowHtml = (page) => {
     <article class="lv-item" data-id="${esc(page.id)}">
       <div class="lv-item__top">
         <h3 class="lv-item__names">${esc(page.data.from)} <span aria-hidden="true">→</span> ${esc(page.data.to)}</h3>
-        <span class="lv-badge ${live ? "lv-badge--live" : "lv-badge--dead"}">${live ? "مفتوحة" : "ملغاة"}</span>
+        <span class="lv-badge ${page.status === "draft" ? "lv-badge--draft" : live ? "lv-badge--live" : "lv-badge--dead"}">${
+          page.status === "draft" ? "مسودة" : live ? "مفتوحة" : "ملغاة"
+        }</span>
         <span class="lv-badge">${esc(TIER(page.tier).name)}</span>
         <span class="lv-badge">${esc(occasion.label)}</span>
       </div>
@@ -837,7 +865,16 @@ const rowHtml = (page) => {
           : ""
       }
       <div class="lv-item__actions">
-        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy">انسخ الرابط</button>
+        ${
+          page.status === "draft"
+            ? '<button class="lv-btn lv-btn--mini" type="button" data-act="publish">انشر الصفحة</button>'
+            : '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy">انسخ الرابط</button>'
+        }
+        ${
+          page.status === "draft" && page.previewUrl
+            ? '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy-preview">انسخ رابط المعاينة</button>'
+            : ""
+        }
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="qr">رمز QR</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
         ${
@@ -956,6 +993,24 @@ document.addEventListener("click", async (event) => {
   if (act === "copy") {
     const done = await copy(page.url);
     note(done ? "نسخت الرابط." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "copy-preview") {
+    const done = await copy(page.previewUrl || "");
+    note(done ? "نسخت رابط المعاينة." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "publish") {
+    if (!window.confirm(`نشر صفحة «${page.data.to}»؟ بعد النشر يفتحها أي شخص يملك الرابط.`)) return;
+    button.disabled = true;
+    const { ok, data } = await call("publish", { id });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر النشر.", "bad");
+      return;
+    }
+    note("الصفحة اتنشرت.", "ok");
+    await refresh();
     return;
   }
   if (act === "message") {
