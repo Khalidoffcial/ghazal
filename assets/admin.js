@@ -308,7 +308,6 @@ const formHtml = () => `
         <div class="lv-chips" id="f-music">
           <button class="lv-chip" type="button" data-music="none" aria-pressed="${state.form.musicKind === "none"}">بدون</button>
           <button class="lv-chip" type="button" data-music="upload" aria-pressed="${state.form.musicKind === "upload"}">ملف من الموبايل</button>
-          <button class="lv-chip" type="button" data-music="soundcloud" aria-pressed="${state.form.musicKind === "soundcloud"}">SoundCloud</button>
           ${TRACKS.map(
             (track) =>
               `<button class="lv-chip" type="button" data-music="${track.id}" aria-pressed="${
@@ -418,20 +417,23 @@ const sync = () => {
   const musicNote = document.getElementById("f-music-note");
   if (musicNote) musicNote.textContent = current.music ? "" : "الموسيقى تبدأ من طابق «موسيقى ومظهر».";
 
-  const urlKinds = ["soundcloud", "link"];
+  const urlKinds = [];
   const musicUrl = document.getElementById("f-music-url");
   if (musicUrl) {
     musicUrl.hidden = !(current.music && urlKinds.includes(form.musicKind));
-    musicUrl.placeholder = form.musicKind === "soundcloud" ? "https://soundcloud.com/..." : "https://";
+    musicUrl.placeholder = "https://";
   }
   const hint = document.getElementById("f-music-hint");
   if (hint) {
     const hints = {
-      soundcloud: "SoundCloud يعزف في الخلفية بعد أول لمسة من الضيف.",
       upload: "",
       link: "رابط يفتح في تاب جديد؛ الصفحة مش بتشغّله.",
     };
-    hint.textContent = current.music ? hints[form.musicKind] || "" : "";
+    hint.textContent = current.music
+      ? form.musicKind === "soundcloud"
+        ? "هذه الصفحة فيها رابط SoundCloud من قبل. يظل يعمل، ولا يمكن اختيار SoundCloud لصفحة جديدة."
+        : hints[form.musicKind] || ""
+      : "";
     hint.hidden = !hint.textContent;
   }
   const songWrap = document.getElementById("f-song-wrap");
@@ -536,7 +538,7 @@ const wireForm = () => {
     if (!button || button.disabled) return;
     const id = button.getAttribute("data-music");
     if (id === "none") state.form.musicKind = "none";
-    else if (["link", "soundcloud", "upload"].includes(id)) state.form.musicKind = id;
+    else if (["link", "upload"].includes(id)) state.form.musicKind = id;
     else {
       state.form.musicKind = "track";
       state.form.track = id;
@@ -677,9 +679,6 @@ const save = async (event) => {
   }
   if (form.musicKind === "link" && !/^https?:\/\/\S+$/i.test(form.musicUrl.trim())) {
     return note("رابط الموسيقى يجب أن يبدأ بـ https://", "bad");
-  }
-  if (form.musicKind === "soundcloud" && !/^https?:\/\/(www\.|m\.)?soundcloud\.com\/\S+/i.test(form.musicUrl.trim())) {
-    return note("الصق رابط المقطع من soundcloud.com.", "bad");
   }
   if (form.musicKind === "upload" && !form.musicPath) {
     return note("ارفع ملف الصوت أولًا.", "bad");

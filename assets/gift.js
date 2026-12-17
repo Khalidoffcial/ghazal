@@ -191,8 +191,9 @@ export const mountGift = (container, payload, options = {}) => {
 
   // ---------------------------------------------------------------- الموسيقى
   //
-  // مصدران فقط: ملف يرفعه العميل، أو رابط SoundCloud. وأي تعذّر يعود
-  // للمقطع المبني عندنا. (يوتيوب وSpotify أُخرجا بقرار صاحب المنتج.)
+  // مصدران للصفحات الجديدة: مقطع من عندنا، أو ملف يرفعه العميل.
+  // SoundCloud بقي هنا للصفحات القديمة وحدها: صفحات أُنشئت قبل القرار، ولا
+  // يمكن إنشاء واحدة جديدة به. (يوتيوب وSpotify أُخرجا تمامًا.)
   const kind = music ? music.kind : "none";
   const FALLBACK = TRACK("whisper") ? TRACK("whisper").file : "";
   const trackFile = musicKindFile(music);
