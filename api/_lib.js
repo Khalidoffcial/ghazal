@@ -74,7 +74,24 @@ export const keyMatches = (given, expected) => {
 // ---------------------------------------------------------------- المصادقة
 
 const TOKEN_NAME = /^(VERCEL_)?BLOB_READ_WRITE_TOKEN(_\d+)?$/i;
-const readEnv = (name) => String(process.env[name] || "").trim();
+
+// لوحة Vercel تعطي التوكن في صورة سطر ملف بيئة: NAME="vercel_blob_rw_...".
+// لصق السطر كله خطأ شائع، والنتيجة توكن سليم في ثوب آخر. يُنظَّف قبل الاستعمال:
+// مسافة زائدة، ثم اسم المتغيّر وعلامة =، ثم زوج أقواس واحد، ثم مسافة مرة أخرى.
+const normalise = (value) => {
+  let out = String(value || "").trim();
+  if (/^[A-Z0-9_]+\s*=/.test(out)) out = out.slice(out.indexOf("=") + 1);
+  out = out.trim();
+  if (out.length >= 2) {
+    const first = out[0];
+    const last = out[out.length - 1];
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) out = out.slice(1, -1);
+  }
+  return out.trim();
+};
+
+const readEnv = (name) => normalise(process.env[name]);
+const readEnvRaw = (name) => String(process.env[name] || "").trim();
 
 // كل توكن موجود، أيًّا كان شكله. الشكل يُبلَّغ عنه ولا يُستخدم حاجزًا: الشكل
 // المتوقّع `vercel_blob_rw_`، وقد يأتي غيره من إصدار مستقبلي أو من وكيل.
@@ -85,6 +102,7 @@ export const tokenCandidates = () =>
     .map((name) => {
       const value = readEnv(name);
       if (!value) return null;
+      const normalised = value !== readEnvRaw(name);
       // العائلة من أول كلمات النص وحده، ولا مقطع من السرّ: هل هذا توكن مخزن
       // أصلًا، أم شيء آخر وُضع في المتغيّر بالخطأ.
       let family = "other";
@@ -92,7 +110,14 @@ export const tokenCandidates = () =>
       else if (/^vercel_blob_ro_/.test(value)) family = "vercel_blob_ro";
       else if (/^vercel_blob_/.test(value)) family = "vercel_blob";
       else if (/^vercel_/.test(value)) family = "vercel";
-      return { name, value, length: value.length, shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other", family };
+      return {
+        name,
+        value,
+        length: value.length,
+        shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other",
+        family,
+        normalised,
+      };
     })
     .filter(Boolean);
 
