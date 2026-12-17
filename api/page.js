@@ -14,6 +14,7 @@ import {
   purge,
   str,
   storage,
+  storageMode,
 } from "./_lib.js";
 
 const publicView = (record) => ({
@@ -37,6 +38,19 @@ export default async function handler(req, res) {
     }
 
     const query = req.query || {};
+
+    // فحص صحة: هل يصل الخادم إلى المخزن بهذا التوكن؟ لا يُرجع اسمًا ولا محتوى،
+    // فقط نعم أو لا، ليعرف صاحب الموقع أين المشكلة قبل أن يبحث في السجلات.
+    if (query.a === "health") {
+      let readable = false;
+      try {
+        const rows = await storage.list("pages/");
+        readable = Array.isArray(rows);
+      } catch (error) {
+        readable = false;
+      }
+      return json(res, 200, { ok: true, storage: readable, mode: storageMode() });
+    }
 
     // ---------------------------------------------------------- صورة
     if (query.asset) {
