@@ -60,6 +60,7 @@ export const mountGift = (container, payload, options = {}) => {
   const music = (payload && payload.music) || null;
   const preview = Boolean(options.preview);
   const occasion = OCCASION(data.occasion);
+  const dateLine = arabicDate(data.eventDate);
   const track = music && music.kind === "track" ? TRACK(music.track) : null;
 
   const gallery = photos.length
@@ -73,6 +74,31 @@ export const mountGift = (container, payload, options = {}) => {
         .join("")}</div>`
     : "";
 
+  // الدعوة: بطاقة المكان والزمن، وزر خريطة عادي. لا إطار من طرف ثالث.
+  const venue = data.venue || "";
+  const time = data.eventTime || "";
+  const mapUrl = data.mapUrl || "";
+  const details =
+    venue || time || mapUrl
+      ? `<section class="lv-details lv-reveal">
+          ${venue ? `<p class="lv-details__venue">${esc(venue)}</p>` : ""}
+          <div class="lv-details__row">
+            ${dateLine ? `<div><span>التاريخ</span><b>${esc(dateLine)}</b></div>` : ""}
+            ${time ? `<div><span>الوقت</span><b>${esc(time)}</b></div>` : ""}
+          </div>
+          ${
+            mapUrl
+              ? `<a class="lv-details__map" href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer nofollow">افتح الموقع على الخريطة</a>`
+              : ""
+          }
+        </section>`
+      : "";
+
+  const invitation = data.layout === "invitation";
+  const coverLine = String(occasion.line || "").replace(/\{to\}/g, data.to || "");
+  const sign = occasion.sign || "من";
+  const closing = occasion.closing || "";
+
   const musicButton =
     preview
       ? ""
@@ -83,18 +109,19 @@ export const mountGift = (container, payload, options = {}) => {
       : "";
 
   container.innerHTML = `
-    <div class="lv" data-theme="${esc(data.theme || "rose")}">
+    <div class="lv" data-theme="${esc(data.theme || "rose")}" data-layout="${invitation ? "invitation" : "letter"}" data-occasion="${esc(data.occasion || "love")}">
       <div class="lv-petals" aria-hidden="true">${petalsHtml(14)}</div>
+      <div class="lv-motif" aria-hidden="true"></div>
       ${track ? `<audio src="${esc(track.file)}" loop preload="none"></audio>` : ""}
       <section class="lv-cover">
         <span class="lv-rule" aria-hidden="true"></span>
-        <p class="lv-eyebrow">${esc(occasion.line)}</p>
+        <p class="lv-eyebrow">${esc(coverLine)}</p>
         <h1 class="lv-names">
           <span class="lv-names__one">${esc(data.from)}</span>
           <span class="lv-amp" aria-hidden="true"></span>
           <span class="lv-names__one">${esc(data.to)}</span>
         </h1>
-        ${data.date ? `<p class="lv-cover__date">${esc(arabicDate(data.date))}</p>` : ""}
+        ${dateLine && !invitation ? `<p class="lv-cover__date">${esc(dateLine)}</p>` : ""}
         ${
           preview
             ? ""
@@ -103,15 +130,18 @@ export const mountGift = (container, payload, options = {}) => {
         <span class="lv-rule" aria-hidden="true"></span>
       </section>
       <div class="lv-body" hidden>
+        ${invitation ? details : ""}
         <article class="lv-letter lv-reveal">
           <span class="lv-letter__mark" aria-hidden="true">”</span>
           <p class="lv-message"></p>
-          <p class="lv-sign">من <strong>${esc(data.from)}</strong></p>
+          <p class="lv-sign">${esc(sign)} <strong>${esc(data.from)}</strong></p>
         </article>
+        ${!invitation ? details : ""}
         ${gallery}
         <section class="lv-close lv-reveal">
           <span class="lv-rule" aria-hidden="true"></span>
-          <p class="lv-close__line">من ${esc(data.from)} إلى ${esc(data.to)}</p>
+          ${closing ? `<p class="lv-close__line">${esc(closing)}</p>` : ""}
+          <p class="lv-close__to">من ${esc(data.from)} إلى ${esc(data.to)}</p>
           <span class="lv-heart" aria-hidden="true"></span>
           <p class="lv-foot">صُنعت على <a href="/">غزل</a></p>
         </section>

@@ -26,7 +26,7 @@ import {
   TTL_DAYS,
   writeRecord,
 } from "./_lib.js";
-import { HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASIONS, THEMES, TIER, TRACK } from "../assets/data.js";
+import { FIELDS, HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASION, OCCASIONS, THEMES, TIER, TRACK } from "../assets/data.js";
 
 const MAX_PHOTO_BYTES = 1_500_000;
 
@@ -59,15 +59,27 @@ const cleanData = (raw, tier) => {
   if (!from || !to) return { error: "names" };
   if (message.length < 10) return { error: "message" };
   if (message.length > tier.messageMax) return { error: "message_long" };
+
+  const occasion = OCCASION(oneOf(data.occasion, OCCASIONS.map((item) => item.id), "love"));
+  // الحقول الإضافية تُقرأ فقط إن كانت المناسبة تطلبها، وإلا فهي فارغة. الشكل
+  // يُشتق من المناسبة هنا لا من المتصفح.
+  const has = (field) => occasion.fields.includes(field);
+  const mapUrl = has("mapUrl") ? str(data.mapUrl, FIELDS.mapUrl.max) : "";
+  if (mapUrl && !/^https?:\/\/[^\s]+$/i.test(mapUrl)) return { error: "map" };
+
   return {
     data: {
       customer: str(data.customer, 60),
       from,
       to,
-      occasion: oneOf(data.occasion, OCCASIONS.map((item) => item.id), "love"),
-      date: /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || "")) ? String(data.date) : "",
+      occasion: occasion.id,
+      layout: occasion.layout,
+      venue: has("venue") ? str(data.venue, FIELDS.venue.max) : "",
+      eventDate: has("eventDate") && /^\d{4}-\d{2}-\d{2}$/.test(String(data.eventDate || "")) ? String(data.eventDate) : "",
+      eventTime: has("eventTime") ? str(data.eventTime, FIELDS.eventTime.max) : "",
+      mapUrl,
       message,
-      theme: tier.themes < THEMES.length ? "rose" : oneOf(data.theme, THEMES.map((item) => item.id), "rose"),
+      theme: tier.themes < THEMES.length ? THEMES[0].id : oneOf(data.theme, THEMES.map((item) => item.id), THEMES[0].id),
     },
   };
 };
@@ -92,6 +104,9 @@ const save = async (req, res, origin, existingId) => {
   const cleaned = cleanData(body.data, tier);
   if (cleaned.error === "names") return json(res, 400, { ok: false, error: "names", message: "الاسمان مطلوبان." });
   if (cleaned.error === "message") return json(res, 400, { ok: false, error: "message", message: "الرسالة قصيرة جدًا." });
+  if (cleaned.error === "map") {
+    return json(res, 400, { ok: false, error: "map", message: "رابط الخريطة يجب أن يكون رابط https عاديًا." });
+  }
   if (cleaned.error === "message_long") {
     return json(res, 400, {
       ok: false,

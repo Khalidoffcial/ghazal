@@ -9,7 +9,7 @@
 // إنها غير مفعّلة، ولا تقبل شيئًا ولا تنشئ صفحة.
 // ==========================================================================
 
-import { OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
+import { FIELDS, OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
 
 const API = "/api/admin";
 
@@ -144,7 +144,10 @@ const state = {
     from: "",
     to: "",
     occasion: "love",
-    date: "",
+    eventDate: "",
+    eventTime: "",
+    venue: "",
+    mapUrl: "",
     message: "",
     theme: "rose",
     musicKind: "track",
@@ -258,12 +261,7 @@ const formHtml = () => `
         <input id="f-to" value="${esc(state.form.to)}" />
       </label>
 
-      <label class="lv-field">
-        <span>تاريخ المناسبة (اختياري)</span>
-        <input type="date" id="f-date" value="${esc(state.form.date)}" />
-      </label>
-
-      <div class="lv-field">
+      <div class="lv-field lv-field--wide">
         <span>المناسبة</span>
         <div class="lv-chips" id="f-occasions">
           ${OCCASIONS.map(
@@ -274,6 +272,8 @@ const formHtml = () => `
           ).join("")}
         </div>
       </div>
+
+      <div class="lv-adm__grid lv-adm__grid--split lv-field--wide" id="f-extra"></div>
 
       <label class="lv-field lv-field--wide">
         <span>الرسالة</span>
@@ -423,6 +423,40 @@ const sync = () => {
   if (title) title.textContent = state.editing ? "تعديل صفحة" : "صفحة جديدة";
 };
 
+// حقول المناسبة وحدها: فرح يسأل عن مكان ووقت وخريطة، ورسالة حب لا تسأل عن مكان.
+const renderExtras = () => {
+  const box = document.getElementById("f-extra");
+  if (!box) return;
+  const occasion = OCCASION(state.form.occasion);
+  box.innerHTML =
+    occasion.fields
+      .map((id) => {
+        const field = FIELDS[id];
+        if (id === "mapUrl") {
+          return `<label class="lv-field lv-field--wide"><span>${field.label}</span><input dir="ltr" id="f-mapUrl" placeholder="${esc(
+            field.placeholder
+          )}" value="${esc(state.form.mapUrl)}" /></label>`;
+        }
+        if (field.type === "date") {
+          return `<label class="lv-field"><span>${field.label}</span><input type="date" id="f-${id}" value="${esc(
+            state.form[id]
+          )}" /></label>`;
+        }
+        return `<label class="lv-field"><span>${field.label}</span><input id="f-${id}" placeholder="${esc(
+          field.placeholder
+        )}" value="${esc(state.form[id])}" /></label>`;
+      })
+      .join("") + `<p class="lv-adm__note lv-field--wide">${esc(occasion.hint || "")}</p>`;
+
+  occasion.fields.forEach((id) => {
+    const input = document.getElementById(`f-${id}`);
+    if (!input) return;
+    input.addEventListener("input", () => {
+      state.form[id] = input.value;
+    });
+  });
+};
+
 const wireForm = () => {
   const bind = (id, key) => {
     const input = document.getElementById(id);
@@ -435,9 +469,10 @@ const wireForm = () => {
   bind("f-customer", "customer");
   bind("f-from", "from");
   bind("f-to", "to");
-  bind("f-date", "date");
   bind("f-message", "message");
   bind("f-music-url", "musicUrl");
+
+  renderExtras();
 
   document.getElementById("f-tier").addEventListener("change", (event) => {
     state.form.tier = event.target.value;
@@ -458,6 +493,7 @@ const wireForm = () => {
     document.querySelectorAll("#f-occasions [data-occasion]").forEach((item) => {
       item.setAttribute("aria-pressed", String(item === button));
     });
+    renderExtras();
   });
 
   document.getElementById("f-themes").addEventListener("click", (event) => {
@@ -520,7 +556,10 @@ const resetForm = () => {
     from: "",
     to: "",
     occasion: "love",
-    date: "",
+    eventDate: "",
+    eventTime: "",
+    venue: "",
+    mapUrl: "",
     message: "",
     theme: "rose",
     musicKind: "track",
@@ -568,6 +607,9 @@ const save = async (event) => {
   if (form.message.length > current.messageMax) {
     return note(`الرسالة أطول من حدّ هذا الطابق (${current.messageMax} حرفًا).`, "bad");
   }
+  if (form.mapUrl.trim() && !/^https?:\/\/\S+$/i.test(form.mapUrl.trim())) {
+    return note("رابط الخريطة يجب أن يبدأ بـ https://", "bad");
+  }
   if (form.musicKind === "link" && !/^https?:\/\/\S+$/i.test(form.musicUrl.trim())) {
     return note("رابط الموسيقى يجب أن يبدأ بـ https://", "bad");
   }
@@ -584,7 +626,10 @@ const save = async (event) => {
       from: form.from,
       to: form.to,
       occasion: form.occasion,
-      date: form.date,
+      eventDate: form.eventDate,
+      eventTime: form.eventTime,
+      venue: form.venue,
+      mapUrl: form.mapUrl,
       message: form.message,
       theme: current.themes < THEMES.length ? "rose" : form.theme,
     },
@@ -614,7 +659,10 @@ const save = async (event) => {
     from: "",
     to: "",
     occasion: "love",
-    date: "",
+    eventDate: "",
+    eventTime: "",
+    venue: "",
+    mapUrl: "",
     message: "",
     theme: "rose",
     musicKind: "track",
@@ -710,7 +758,10 @@ const startEdit = async (page) => {
     from: page.data.from || "",
     to: page.data.to || "",
     occasion: page.data.occasion || "love",
-    date: page.data.date || "",
+    eventDate: page.data.eventDate || "",
+    eventTime: page.data.eventTime || "",
+    venue: page.data.venue || "",
+    mapUrl: page.data.mapUrl || "",
     message: page.data.message || "",
     theme: page.data.theme || "rose",
     musicKind: page.music && page.music.kind === "link" ? "link" : page.music ? "track" : "none",

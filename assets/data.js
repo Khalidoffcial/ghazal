@@ -50,14 +50,14 @@ export const TIERS = [
     tagline: "ومعاها موسيقى، ومظهر تختاره",
     photos: 6,
     messageMax: 800,
-    themes: 4,
+    themes: 9,
     music: true,
     revisions: 1,
     bullets: [
       "كل ما في «الصفحة»",
       "موسيقى: ثلاثة مقاطع أصلية أو رابط تختاره",
       "حتى ٦ صور",
-      "اختيار المظهر من أربعة",
+      "اختيار المظهر من تسعة",
       "رسالة حتى ٨٠٠ حرف",
       "تعديل واحد بعد التسليم",
     ],
@@ -69,7 +69,7 @@ export const TIERS = [
     tagline: "أكبر رسالة، وأكثر صور، وأولوية",
     photos: 10,
     messageMax: 1500,
-    themes: 4,
+    themes: 9,
     music: true,
     revisions: 2,
     bullets: [
@@ -85,23 +85,133 @@ export const TIERS = [
 export const TIER = (id) => TIERS.find((tier) => tier.id === id) || TIERS[0];
 
 // ------------------------------------------------------------------ المناسبات
+//
+// لكل مناسبة حقولها: فرح يحتاج مكانًا وتاريخًا ووقتًا وخريطة، ورسالة حب لا تحتاج
+// مكانًا. النموذج في الاستوديو يعرض حقول المناسبة وحدها، والصفحة تعرض ما مُلئ منها.
+//
+// line: سطر الغلاف، و{to} يُستبدل بالاسم. closing: سطر الخاتمة. sign: كيف يوقّع
+// المُهدي. layout: شكل الصفحة (letter أو invitation). fields: الحقول الإضافية.
 export const OCCASIONS = [
-  { id: "birthday", label: "عيد ميلاد", line: "عيد ميلاد سعيد" },
-  { id: "anniversary", label: "ذكرى", line: "كل سنة وأنت معي" },
-  { id: "love", label: "من غير مناسبة", line: "لأنك أنت" },
-  { id: "eid", label: "عيد", line: "عيد سعيد يا حبيبي" },
-  { id: "engagement", label: "خطوبة", line: "مبروك الخطوبة" },
-  { id: "wedding", label: "فرح", line: "مبروك الفرح" },
+  {
+    id: "love",
+    label: "رسالة حب",
+    line: "لأنك أنت",
+    closing: "من قلبي",
+    sign: "بحبك،",
+    layout: "letter",
+    fields: [],
+    hint: "صورة أو صورتان تكفيان.",
+  },
+  {
+    id: "birthday",
+    label: "عيد ميلاد",
+    line: "عيد ميلاد سعيد يا {to}",
+    closing: "كل سنة وأنت بخير",
+    sign: "من",
+    layout: "letter",
+    fields: ["eventDate"],
+    hint: "تاريخ الميلاد يظهر تحت الاسمين، وصورة أو صورتان.",
+  },
+  {
+    id: "anniversary",
+    label: "ذكرى",
+    line: "كل سنة وأنت معي",
+    closing: "وكل سنة وأنت أقرب",
+    sign: "من",
+    layout: "letter",
+    fields: ["eventDate"],
+    hint: "تاريخ البداية يظهر تحت الاسمين.",
+  },
+  {
+    id: "valentine",
+    label: "عيد الحب",
+    line: "كل عيد حب وأنت حبيبي",
+    closing: "وعيدك سعيد",
+    sign: "من",
+    layout: "letter",
+    fields: [],
+    hint: "بلا مكان ولا خريطة.",
+  },
+  {
+    id: "eid",
+    label: "عيد",
+    line: "عيد سعيد يا {to}",
+    closing: "وكل عام وأنت بخير",
+    sign: "من",
+    layout: "letter",
+    fields: [],
+    hint: "بلا مكان ولا خريطة.",
+  },
+  {
+    id: "newborn",
+    label: "مولود جديد",
+    line: "ألف مبروك المولود",
+    closing: "ربنا يحفظه",
+    sign: "من",
+    layout: "letter",
+    fields: ["eventDate"],
+    hint: "تاريخ الميلاد، وصور المولود.",
+  },
+  {
+    id: "engagement",
+    label: "خطوبة",
+    line: "مبروك الخطوبة",
+    closing: "وعقبال الفرح",
+    sign: "من",
+    layout: "invitation",
+    fields: ["venue", "eventDate", "eventTime", "mapUrl"],
+    hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
+  },
+  {
+    id: "katb_ketab",
+    label: "كتب كتاب",
+    line: "دعوة كتب كتاب",
+    closing: "بارك الله لهما",
+    sign: "من",
+    layout: "invitation",
+    fields: ["venue", "eventDate", "eventTime", "mapUrl"],
+    hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
+  },
+  {
+    id: "wedding",
+    label: "فرح",
+    line: "دعوة فرح",
+    closing: "مبروك يا حبايب",
+    sign: "من",
+    layout: "invitation",
+    fields: ["venue", "eventDate", "eventTime", "mapUrl"],
+    hint: "دعوة: المكان والتاريخ والوقت وخريطة، وصور أكثر من غيرها.",
+  },
 ];
 
-export const OCCASION = (id) => OCCASIONS.find((item) => item.id === id) || OCCASIONS[2];
+export const OCCASION = (id) => OCCASIONS.find((item) => item.id === id) || OCCASIONS[0];
+
+// حقول المناسبة: الاسم على الشاشة، والحد الأقصى لما يُكتب فيه.
+export const FIELDS = {
+  venue: { label: "المكان", placeholder: "قاعة النيل — الزمالك", max: 120 },
+  eventDate: { label: "التاريخ", type: "date", max: 10 },
+  eventTime: { label: "الوقت", placeholder: "٨ مساءً", max: 40 },
+  mapUrl: { label: "رابط الموقع على الخريطة", placeholder: "https://maps.app.goo.gl/...", max: 500 },
+};
+
+// شكل الصفحة يُشتق من المناسبة، فلا خيار إضافي في النموذج على الهاتف.
+export const LAYOUTS = ["letter", "invitation"];
 
 // ------------------------------------------------------------------ المظاهر
+//
+// تسعة مظاهر، كل واحد يغيّر الخط والمقاس والزخرفة والحركة، لا لون الخلفية وحده:
+// خطّان (Amiri للنص، وAlmarai للواجهة) بأحجام وتباعد مختلف، وزخرفة مرسومة في
+// التنسيق نفسه، وحركة مختلفة (قطرات، أو شرارات صاعدة، أو تلاشٍ بطيء بلا حركة).
 export const THEMES = [
-  { id: "rose", label: "وردة", note: "خمري وذهبي" },
-  { id: "ivory", label: "عاجي", note: "ورق كريمي وحبر بنّي" },
-  { id: "midnight", label: "منتصف الليل", note: "كحلي وفضي" },
-  { id: "emerald", label: "زمرّدي", note: "أخضر داكن وذهبي" },
+  { id: "rose", label: "وردة", note: "خمري وذهبي", fits: "حب، ذكرى" },
+  { id: "ivory", label: "عاجي", note: "ورق كريمي وحبر بنّي", fits: "عيد ميلاد، رسالة" },
+  { id: "midnight", label: "منتصف الليل", note: "كحلي وفضي", fits: "حب، عيد الحب" },
+  { id: "emerald", label: "زمرّدي", note: "أخضر داكن وذهبي", fits: "خطوبة، عيد" },
+  { id: "classic", label: "كلاسيكي", note: "أسود على ورق، بلا حركة", fits: "رسالة، ذكرى" },
+  { id: "cinematic", label: "سينمائي", note: "أسود بضوء دافئ وشرارات", fits: "حب، فرح" },
+  { id: "ornament", label: "زخرفي", note: "نجمة ثمانية ذهبية", fits: "فرح، كتب كتاب" },
+  { id: "ottoman", label: "عثماني", note: "عنّابي وذهبي، وطغراء", fits: "فرح، مولود" },
+  { id: "pharaonic", label: "فرعوني", note: "حجر رمل ولازورد", fits: "فرح، خطوبة" },
 ];
 
 export const THEME_IDS = THEMES.map((theme) => theme.id);
@@ -115,9 +225,14 @@ export const THEME_IDS = THEMES.map((theme) => theme.id);
 // البديل: رابط يختاره العميل. الصفحة تعرضه زرًّا يفتحه في تاب جديد، ولا تُشغّل
 // من عند غيرنا شيئًا.
 export const TRACKS = [
-  { id: "whisper", title: "همس", note: "بيانو هادئ", file: "/music/whisper.mp3", seconds: 64 },
-  { id: "tide", title: "مدّ", note: "وتر ممتد، بطيء", file: "/music/tide.mp3", seconds: 64 },
-  { id: "dawn", title: "فجر", note: "جرس خفيف", file: "/music/dawn.mp3", seconds: 64 },
+  { id: "whisper", title: "همس", note: "بيانو هادئ", fits: "وردة، كلاسيكي", file: "/music/whisper.mp3", seconds: 64 },
+  { id: "tide", title: "مدّ", note: "وتر ممتد، بطيء", fits: "منتصف الليل، سينمائي", file: "/music/tide.mp3", seconds: 64 },
+  { id: "dawn", title: "فجر", note: "جرس خفيف", fits: "عاجي، زخرفي", file: "/music/dawn.mp3", seconds: 64 },
+  { id: "oud", title: "عود", note: "وتر مقتلع على مقام", fits: "عثماني، زخرفي", file: "/music/oud.mp3", seconds: 64 },
+  { id: "ney", title: "ناي", note: "نفَس طويل وحجاز", fits: "عثماني، فرعوني", file: "/music/ney.mp3", seconds: 64 },
+  { id: "nile", title: "نيل", note: "إيقاع يد ووتر منخفض", fits: "فرعوني، فرح", file: "/music/nile.mp3", seconds: 64 },
+  { id: "cinema", title: "سينما", note: "تسعينات بطيئة ومشهد", fits: "سينمائي، فرح", file: "/music/cinema.mp3", seconds: 64 },
+  { id: "lace", title: "دانتيلا", note: "علبة موسيقى سريعة", fits: "عاجي، عيد ميلاد", file: "/music/lace.mp3", seconds: 64 },
 ];
 
 export const TRACK = (id) => TRACKS.find((track) => track.id === id) || null;
@@ -137,7 +252,8 @@ export const DEMO = {
     to: "مريم",
     occasion: "anniversary",
     theme: "rose",
-    date: "2026-12-17",
+    eventDate: "2026-12-17",
+    layout: "letter",
     tier: "music",
     message:
       "مريم،\nفي يوم زي النهارده قررنا نمشي الطريق ده مع بعض، وكل سنة بتعدّي وأنا متأكد إن القرار ده أحسن حاجة عملتها في حياتي.\n\nمش محتاج مناسبة عشان أقولك إني بحبك، بس المناسبة النهارده بتخلّيني أقولها بصوت أعلى شوية.\n\nكل سنة وأنت أقرب، وكل سنة وأنا بختارك من أول وجديد.",

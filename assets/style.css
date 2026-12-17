@@ -1671,3 +1671,483 @@ a {
 .gz-foot strong {
   color: var(--ink);
 }
+
+/* ==========================================================================
+   المظاهر الخمسة الجديدة، وطبقة الزخرفة، وبطاقة الدعوة.
+   كل مظهر يغيّر الخط والمقاس والزخرفة والحركة، لا اللون وحده.
+   ========================================================================== */
+
+.lv[data-theme="classic"] {
+  --lv-bg: #f4f0e8;
+  --lv-bg2: #ebe5d8;
+  --lv-ink: #1c1a17;
+  --lv-soft: rgba(28, 26, 23, 0.7);
+  --lv-gold: #7a6a4f;
+  --lv-line: rgba(28, 26, 23, 0.22);
+  --lv-glow: rgba(120, 104, 76, 0.12);
+  --lv-frame: #fffdf8;
+}
+
+.lv[data-theme="cinematic"] {
+  --lv-bg: #050506;
+  --lv-bg2: #14100f;
+  --lv-ink: #fbf6ef;
+  --lv-soft: rgba(251, 246, 239, 0.66);
+  --lv-gold: #e2c08a;
+  --lv-line: rgba(226, 192, 138, 0.26);
+  --lv-glow: rgba(226, 160, 96, 0.24);
+  --lv-frame: #fdfaf5;
+}
+
+.lv[data-theme="ornament"] {
+  --lv-bg: #0c1c1b;
+  --lv-bg2: #14302d;
+  --lv-ink: #f6f1e4;
+  --lv-soft: rgba(246, 241, 228, 0.68);
+  --lv-gold: #e9d3a3;
+  --lv-line: rgba(233, 211, 163, 0.34);
+  --lv-glow: rgba(60, 140, 128, 0.22);
+  --lv-frame: #fbf8ef;
+}
+
+.lv[data-theme="ottoman"] {
+  --lv-bg: #2a0b13;
+  --lv-bg2: #47131d;
+  --lv-ink: #fdf4e6;
+  --lv-soft: rgba(253, 244, 230, 0.7);
+  --lv-gold: #e6c37a;
+  --lv-line: rgba(230, 195, 122, 0.4);
+  --lv-glow: rgba(200, 90, 90, 0.2);
+  --lv-frame: #fffaf0;
+}
+
+.lv[data-theme="pharaonic"] {
+  --lv-bg: #f0e5cd;
+  --lv-bg2: #e3d3b3;
+  --lv-ink: #2b2118;
+  --lv-soft: rgba(43, 33, 24, 0.72);
+  --lv-gold: #9a6a1e;
+  --lv-lapis: #1f3a6e;
+  --lv-line: rgba(154, 106, 30, 0.36);
+  --lv-glow: rgba(196, 158, 92, 0.22);
+  --lv-frame: #fffaf0;
+}
+
+/* طبقة الزخرفة: مربّع واحد فوق الخلفية، كل مظهر يرسم فيه ما يخصّه. */
+.lv-motif {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* -------------------------------------------------------------- كلاسيكي */
+
+.lv[data-theme="classic"] .lv-names {
+  font-size: clamp(42px, 12.5vw, 72px);
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.lv[data-theme="classic"] .lv-eyebrow {
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  letter-spacing: 0.34em;
+  color: var(--lv-ink);
+  opacity: 0.55;
+}
+
+.lv[data-theme="classic"] .lv-rule {
+  width: 96px;
+  height: 3px;
+  border-top: 1px solid var(--lv-line);
+  border-bottom: 1px solid var(--lv-line);
+  background: none;
+}
+
+.lv[data-theme="classic"] .lv-amp::before {
+  width: 34px;
+  height: 1px;
+  border: 0;
+  background: var(--lv-line);
+  transform: none;
+}
+
+.lv[data-theme="classic"] .lv-petal {
+  display: none;
+}
+
+.lv[data-theme="classic"] .lv-heart {
+  animation: none;
+  transform: rotate(-45deg) scale(0.8);
+}
+
+.lv[data-theme="classic"] .lv-reveal {
+  transition-duration: 1.6s;
+}
+
+.lv[data-theme="classic"] .lv-open {
+  border-radius: 0;
+  border-color: var(--lv-line);
+  background: transparent;
+  letter-spacing: 0.12em;
+  font-size: 12.5px;
+}
+
+/* -------------------------------------------------------------- سينمائي */
+
+.lv[data-theme="cinematic"] .lv-motif::before,
+.lv[data-theme="cinematic"] .lv-motif::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 34px;
+  background: #000;
+  z-index: 4;
+}
+
+.lv[data-theme="cinematic"] .lv-motif::before {
+  top: 0;
+}
+
+.lv[data-theme="cinematic"] .lv-motif::after {
+  bottom: 0;
+}
+
+.lv[data-theme="cinematic"] .lv-cover {
+  background: radial-gradient(60% 40% at 50% 42%, rgba(226, 160, 96, 0.16), transparent 70%);
+  animation: lv-push 26s ease-in-out infinite alternate;
+}
+
+@keyframes lv-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+.lv[data-theme="cinematic"] .lv-names {
+  font-size: clamp(46px, 16vw, 98px);
+  line-height: 1;
+  text-shadow: 0 0 42px rgba(226, 160, 96, 0.35);
+}
+
+.lv[data-theme="cinematic"] .lv-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.42em;
+}
+
+.lv[data-theme="cinematic"] .lv-petal {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #f0c48a;
+  box-shadow: 0 0 6px rgba(240, 196, 138, 0.8);
+  animation-direction: reverse;
+  animation-duration: 26s;
+  opacity: 0;
+}
+
+.lv[data-theme="cinematic"] .lv-reveal {
+  transition-duration: 1.4s;
+}
+
+/* -------------------------------------------------------------- زخرفي */
+
+.lv[data-theme="ornament"] .lv-motif {
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84"><g fill="none" stroke="%23e9d3a3" stroke-width="0.7"><rect x="22" y="22" width="40" height="40"/><rect x="22" y="22" width="40" height="40" transform="rotate(45 42 42)"/><circle cx="42" cy="42" r="3.4"/><path d="M42 0v12M42 72v12M0 42h12M72 42h12"/></g></svg>');
+  background-size: 116px 116px;
+  opacity: 0.09;
+  animation: lv-breathe 11s ease-in-out infinite;
+}
+
+@keyframes lv-breathe {
+  0%, 100% { opacity: 0.07; }
+  50% { opacity: 0.13; }
+}
+
+.lv[data-theme="ornament"] .lv-petal {
+  display: none;
+}
+
+.lv[data-theme="ornament"] .lv-letter {
+  border: 1px solid var(--lv-line);
+  border-radius: 160px 160px 6px 6px;
+  padding: 46px 26px 34px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lv[data-theme="ornament"] .lv-letter::before,
+.lv[data-theme="ornament"] .lv-letter::after {
+  display: none;
+}
+
+.lv[data-theme="ornament"] .lv-names {
+  font-size: clamp(42px, 13vw, 84px);
+  line-height: 1.12;
+}
+
+.lv[data-theme="ornament"] .lv-amp::before {
+  width: 12px;
+  height: 12px;
+  border-width: 1px;
+}
+
+/* -------------------------------------------------------------- عثماني */
+
+.lv[data-theme="ottoman"] .lv-motif::before {
+  content: "";
+  position: absolute;
+  top: 4vh;
+  left: 50%;
+  width: 150px;
+  height: 74px;
+  transform: translateX(-50%);
+  opacity: 0.5;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 74"><g fill="none" stroke="%23e6c37a" stroke-width="1.4" stroke-linecap="round"><path d="M75 72V26"/><path d="M75 26c0-10-9-16-17-13-7 3-6 13 3 14 8 1 13-4 14-11"/><path d="M75 26c0-10 9-16 17-13 7 3 6 13-3 14-8 1-13-4-14-11"/><path d="M58 40c-9-3-17 2-17 9"/><path d="M92 40c9-3 17 2 17 9"/></g></svg>');
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
+.lv[data-theme="ottoman"] .lv-cover {
+  border: 1px solid var(--lv-line);
+  border-radius: 10px;
+  margin: 10px;
+  min-height: calc(100svh - 20px);
+}
+
+.lv[data-theme="ottoman"] .lv-cover::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(230, 195, 122, 0.16);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.lv[data-theme="ottoman"] .lv-names {
+  font-size: clamp(44px, 14vw, 88px);
+  line-height: 1.1;
+}
+
+.lv[data-theme="ottoman"] .lv-amp::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border-color: var(--lv-gold);
+  transform: none;
+}
+
+.lv[data-theme="ottoman"] .lv-petal {
+  animation-duration: 34s;
+  opacity: 0;
+  animation-name: lv-twinkle;
+}
+
+@keyframes lv-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  50% { opacity: 0.45; transform: scale(1); }
+}
+
+/* -------------------------------------------------------------- فرعوني */
+
+.lv[data-theme="pharaonic"] .lv-motif {
+  background:
+    radial-gradient(80% 26% at 50% 0%, rgba(154, 106, 30, 0.14), transparent 72%),
+    repeating-linear-gradient(90deg, rgba(43, 33, 24, 0.035) 0 1px, transparent 1px 14px);
+}
+
+.lv[data-theme="pharaonic"] .lv-motif::before {
+  content: "";
+  position: absolute;
+  top: 6vh;
+  left: 50%;
+  width: 236px;
+  height: 80px;
+  transform: translateX(-50%);
+  opacity: 0.62;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 64"><g fill="none" stroke="%23d9a94e" stroke-width="1.3" stroke-linecap="round"><circle cx="95" cy="30" r="11"/><path d="M84 30H52c-8 0-14-5-18-11M106 30h32c8 0 14-5 18-11"/><path d="M54 34c-8 0-14 5-17 10M136 34c8 0 14 5 17 10"/><path d="M30 52h130"/></g></svg>');
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
+.lv[data-theme="pharaonic"] .lv-names {
+  font-size: clamp(42px, 13.5vw, 84px);
+  line-height: 1.16;
+  letter-spacing: 0.01em;
+  color: var(--lv-lapis);
+}
+
+.lv[data-theme="pharaonic"] .lv-eyebrow {
+  color: var(--lv-gold);
+}
+
+.lv[data-theme="pharaonic"] .lv-amp::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border-color: var(--lv-gold);
+  transform: none;
+}
+
+.lv[data-theme="pharaonic"] .lv-petal {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(154, 106, 30, 0.55);
+  animation-duration: 40s;
+}
+
+.lv[data-theme="pharaonic"] .lv-letter {
+  border-right: 2px solid var(--lv-line);
+  border-left: 2px solid var(--lv-line);
+}
+
+.lv[data-theme="pharaonic"] .lv-letter::before,
+.lv[data-theme="pharaonic"] .lv-letter::after {
+  display: none;
+}
+
+/* -------------------------------------------------------------- بطاقة الدعوة */
+
+.lv-details {
+  position: relative;
+  z-index: 2;
+  max-width: 30rem;
+  margin: 30px auto 4px;
+  padding: 26px 22px 24px;
+  text-align: center;
+  border: 1px solid var(--lv-line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.lv[data-theme="ivory"] .lv-details,
+.lv[data-theme="classic"] .lv-details,
+.lv[data-theme="pharaonic"] .lv-details {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.lv-details__venue {
+  margin: 0 0 16px;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 5.4vw, 23px);
+  line-height: 1.6;
+  color: var(--lv-ink);
+}
+
+.lv-details__row {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  flex-wrap: wrap;
+  padding: 14px 0 2px;
+  border-top: 1px solid var(--lv-line);
+}
+
+.lv-details__row span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--lv-soft);
+}
+
+.lv-details__row b {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--lv-gold);
+}
+
+.lv-details__map {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 10px 20px;
+  border: 1px solid var(--lv-line);
+  border-radius: 999px;
+  color: var(--lv-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lv-details__map::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--lv-gold);
+}
+
+.lv-close__to {
+  margin: 2px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--lv-soft);
+}
+
+.lv[data-layout="invitation"] .lv-letter {
+  margin-top: 22px;
+}
+
+.lv[data-layout="invitation"] .lv-gallery {
+  margin-top: 18px;
+}
+
+/* -------------------------------------------------------------- شبكات النموذج */
+/* تسعة مظاهر وتسع مناسبات وثمانية مقاطع: أزرار كثيرة، فتُرتَّب في شبكة بدل
+   سطر يطول بلا نهاية على الهاتف. */
+
+#f-occasions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#f-occasions .lv-chip {
+  padding: 8px 6px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+#f-themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#f-themes .lv-swatch {
+  justify-content: flex-start;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+#f-music {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#f-music .lv-chip {
+  padding: 8px 6px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.lv-field--wide#f-extra {
+  gap: 10px;
+}
+
+@media (min-width: 700px) {
+  #f-themes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #f-music {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
