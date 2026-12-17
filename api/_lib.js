@@ -362,15 +362,39 @@ export const storage = {
 
 export const storageMode = () => (localDir() ? "local" : accessMode || "unknown");
 
+// فحص الكتابة: مرّة واحدة لكل نسخة من الدالة. يكتب ملفًا صغيرًا على مسار ثابت
+// (يُستبدل كل مرّة، فلا يتراكم)، يقرؤه، ثم يحذفه. هذا هو نفس الطريق الذي يسلكه
+// إنشاء الصفحة، فلا يبقى في الفحص قراءة القائمة وحدها.
+const PROBE_PATH = "probe/health.txt";
+let roundTrip = null;
+
+const writeRoundTrip = () => {
+  if (roundTrip) return roundTrip;
+  roundTrip = (async () => {
+    const body = `ghazal probe ${Date.now()}`;
+    try {
+      await storage.put(PROBE_PATH, Buffer.from(body, "utf8"), "text/plain");
+      const read = await storage.get(PROBE_PATH);
+      const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
+      await storage.remove([PROBE_PATH]);
+      return { ok: text === body, error: text === body ? "" : "read_mismatch" };
+    } catch (error) {
+      return { ok: false, error: describeError(error) };
+    }
+  })();
+  return roundTrip;
+};
+
 // فحص الصحة: أي طريق مصادقة يعمل فعلًا، وأيها فشل وبأي نص. لا قيمة توكن تُرجع،
 // ولا مقطع منها؛ الاسم والطول والشكل، ونص خطأ الـ SDK وحده.
 export const probeStorage = async () => {
   if (localDir()) {
-    return { ok: true, mode: "local", reason: "", auth: "local", attempts: [] };
+    const write = await writeRoundTrip();
+    return { ok: write.ok, mode: "local", reason: write.ok ? "" : "write_failed", auth: "local", attempts: [], write: write.ok, writeError: write.error };
   }
   const modes = authModes();
   if (!modes.length) {
-    return { ok: false, mode: storageMode(), reason: "no_auth", auth: "", attempts: [] };
+    return { ok: false, mode: storageMode(), reason: "no_auth", auth: "", attempts: [], write: false, writeError: "" };
   }
   const attempts = [];
   for (const mode of modes) {
@@ -387,12 +411,18 @@ export const probeStorage = async () => {
     if (ok && !workingLabel) workingLabel = mode.label;
   }
   const good = attempts.find((attempt) => attempt.ok);
+  if (!good) {
+    return { ok: false, mode: storageMode(), reason: "failed", auth: "", attempts, write: false, writeError: "" };
+  }
+  const write = await writeRoundTrip();
   return {
-    ok: Boolean(good),
+    ok: write.ok,
     mode: storageMode(),
-    reason: good ? "" : "failed",
-    auth: good ? good.auth : "",
+    reason: write.ok ? "" : "write_failed",
+    auth: good.auth,
     attempts,
+    write: write.ok,
+    writeError: write.error,
   };
 };
 

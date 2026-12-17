@@ -52,6 +52,8 @@ export default async function handler(req, res) {
         auth: probe.auth,
         env: envPresence(),
         attempts: probe.attempts,
+        write: probe.write,
+        writeError: probe.writeError,
       });
     }
 
