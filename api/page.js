@@ -55,6 +55,7 @@ export default async function handler(req, res) {
           name: candidate.name,
           length: candidate.length,
           shape: candidate.shape,
+          family: candidate.family,
         })),
         attempts: probe.attempts,
       });

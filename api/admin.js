@@ -212,7 +212,18 @@ export default async function handler(req, res) {
       return json(res, 401, { ok: false, error: "key", message: "المفتاح غير صحيح." });
     }
     if (!configured()) {
-      return json(res, 503, { ok: false, error: "storage_off", message: "التخزين غير مهيّأ: أضف BLOB_READ_WRITE_TOKEN." });
+      return json(res, 503, { ok: false, error: "storage_off", message: "التخزين غير مهيّأ: لا يوجد أي توكن مخزن ولا مسار OIDC." });
+    }
+    // توكن موجود لكنه مرفوض: القول الصريح أفضل من رسالة عامة، ومعها نص ردّ المخزن.
+    const probe = await probeStorage();
+    if (!probe.ok) {
+      const first = (probe.attempts || []).find((attempt) => attempt.error);
+      return json(res, 503, {
+        ok: false,
+        error: "storage_denied",
+        message: `المخزن رفض الوصول: ${first ? first.error : "لا طريق مصادقة يعمل"}. صحّح التوكن في Vercel ثم أعد النشر.`,
+        probe: { reason: probe.reason, auth: probe.auth, attempts: probe.attempts },
+      });
     }
 
     const origin = siteUrl(req);

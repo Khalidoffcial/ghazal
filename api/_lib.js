@@ -84,9 +84,15 @@ export const tokenCandidates = () =>
     .sort((left, right) => left.length - right.length || left.localeCompare(right))
     .map((name) => {
       const value = readEnv(name);
-      return value
-        ? { name, value, length: value.length, shape: /^vercel_blob_rw_/.test(value) ? "vercel_blob_rw" : "other" }
-        : null;
+      if (!value) return null;
+      // العائلة من أول كلمات النص وحده، ولا مقطع من السرّ: هل هذا توكن مخزن
+      // أصلًا، أم شيء آخر وُضع في المتغيّر بالخطأ.
+      let family = "other";
+      if (/^vercel_blob_rw_/.test(value)) family = "vercel_blob_rw";
+      else if (/^vercel_blob_ro_/.test(value)) family = "vercel_blob_ro";
+      else if (/^vercel_blob_/.test(value)) family = "vercel_blob";
+      else if (/^vercel_/.test(value)) family = "vercel";
+      return { name, value, length: value.length, shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other", family };
     })
     .filter(Boolean);
 
