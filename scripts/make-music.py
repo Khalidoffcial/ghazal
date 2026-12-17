@@ -31,6 +31,7 @@ MAQAM = {
     "nahawand": [0, 2, 3, 5, 7, 8, 10],
     "ajam": [0, 2, 4, 5, 7, 9, 11],
     "kurd": [0, 1, 3, 5, 7, 8, 10],
+    "saba": [0, 1, 3, 4, 6, 8, 10],
 }
 
 def scale(root, name, octaves=2):
@@ -436,6 +437,263 @@ def track_lace():
         i += 1
     return m
 
+
+# ==========================================================================
+# آلات مصرية وإيقاعاتها.
+#
+# القانون: أوتار معدنية كثيرة التوافقيات، تُضرب بريشة فتنقر ثم ترنّ.
+# الأكورديون: آلة الأفراح المصرية؛ زفير مستمر مع فبراتو سريع.
+# الطبلة: دمّ في الصدر، وتكّة على الحافة، وصفعة (كفّ) بينهما. مش درم ماشين:
+# كل ضربة لها نغمة تنزل بسرعة، والفرق بين الدمّ والتكّة هو ما يجعل الإيقاع مصريًا.
+# ==========================================================================
+
+def qanun(f, dur, vel=1.0):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for k in range(1, 16):
+        fk = f * k * (1 + 0.0009 * k * k)
+        if fk > SR / 2.2:
+            break
+        amp = (0.72 ** (k - 1)) / (k ** 0.85)
+        out += amp * np.sin(2 * np.pi * fk * t + rng.uniform(0, 0.4)) * np.exp(-t * (2.0 + 1.7 * k))
+    # رنّة الوتر بعد النقرة
+    out += 0.18 * np.sin(2 * np.pi * f * 2.002 * t) * np.exp(-t * 2.2)
+    out += rng.normal(0, 1, n) * np.exp(-t * 180) * 0.16
+    return out * vel * 0.26
+
+def accordion(fs, dur, vel=1.0, attack=0.12, release=0.5):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for f in fs:
+        for detune in (-0.07, 0.07):
+            ff = f * (1 + detune / 100)
+            for k in range(1, 9):
+                if ff * k > SR / 2.2:
+                    break
+                amp = 1.0 / (k ** 1.25)
+                out += amp * np.sin(2 * np.pi * ff * k * t + rng.uniform(0, 6.28))
+    out /= max(1, len(fs) * 2 * 2.2)
+    vib = 1 + 0.0035 * np.sin(2 * np.pi * 5.6 * t)
+    out *= vib
+    e = env(n, attack, 0.05, 0.9, release)
+    return out * e * vel * 0.5
+
+def tabla(kind="dum", vel=1.0):
+    if kind == "dum":
+        n = int(0.55 * SR)
+        t = np.arange(n) / SR
+        pitch = 62 * (1 - 0.28 * np.minimum(1, t / 0.12))
+        body = np.sin(2 * np.pi * pitch * t) * np.exp(-t * 11)
+        skin = rng.normal(0, 1, n) * np.exp(-t * 55) * 0.3
+        return (body + skin) * vel * 0.42
+    if kind == "slap":
+        n = int(0.2 * SR)
+        t = np.arange(n) / SR
+        body = np.sin(2 * np.pi * 320 * t) * np.exp(-t * 30)
+        skin = rng.normal(0, 1, n) * np.exp(-t * 60) * 0.6
+        return (body * 0.6 + skin) * vel * 0.26
+    n = int(0.14 * SR)
+    t = np.arange(n) / SR
+    body = np.sin(2 * np.pi * 520 * t) * np.exp(-t * 55)
+    skin = rng.normal(0, 1, n) * np.exp(-t * 95) * 0.7
+    return (body * 0.45 + skin) * vel * 0.24
+
+# إيقاعات مصرية: D دمّ، T تكّة، S صفعة، . سكتة
+RHYTHMS = {
+    "maqsum": "D.T.TD.T.",
+    "baladi": "DD.TD.T.",
+    "saidi": "D.T..D.T",
+    "malfuf": "DTT.DTT.",
+}
+
+def play_rhythm(mix, pattern, start, end, beat, gain=1.0, fill_every=8):
+    """يضرب الإيقاع على الشبكة، ويعمل «تسديدة» كل عدة دورات."""
+    steps = len(pattern)
+    t = start
+    index = 0
+    bar = 0
+    while t < end:
+        symbol = pattern[index % steps]
+        if symbol != ".":
+            kind = {"D": "dum", "T": "tak", "S": "slap"}[symbol]
+            vel = 0.95 if symbol == "D" else 0.7 if symbol == "T" else 0.85
+            if bar % fill_every == fill_every - 1 and index % steps >= steps - 2:
+                vel *= 1.1
+            mix.add(tabla(kind, min(1.2, vel)), t, gain, 0.0 if symbol == "D" else 0.12)
+        t += beat
+        index += 1
+        if index % steps == 0:
+            bar += 1
+
+# ==========================================================================
+# خمسة مقاطع أخرى: الشوق، والفرح، والحزن الخفيف، والدفء، والتهنئة.
+# كلها من نفس المواد: موجات تُحسب هنا، ولا عيّنة ولا تسجيل لأحد.
+# ==========================================================================
+
+def track_longing():
+    """شوق: ناي متقطّع بمسافات، ووتر منخفض ينتظر."""
+    m = Mix()
+    sc = scale(50, "kurd", 2)
+    chords = [(0, 2, 4), (1, 3, 5), (0, 2, 4), (2, 4, 6)]
+    t = 0.0
+    i = 0
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(strings([freq(sc[chord[0]] - 12), freq(sc[chord[1]]), freq(sc[chord[2]])], min(14.0, DUR - t), 0.22, attack=4.2, release=5.0, vibrato=3.4), t, 0.9, -0.1)
+        m.add(bass(freq(sc[chord[0]] - 24), 10.0, 0.3), t, 0.8, 0.0)
+        t += 12.0
+        i += 1
+    phrases = [(4, 4.0, 2.0), (3, 2.4, 3.0), (2, 5.0, 1.5), (4, 3.0, 2.5), (5, 4.5, 2.0), (3, 3.0, 3.5), (2, 5.5, 1.0)]
+    t = 3.0
+    k = 0
+    while t < DUR - 8:
+        note, length, rest = phrases[k % len(phrases)]
+        m.add(ney(freq(sc[note] + 12), min(length + 1.0, 6.0), 0.72 if k % 3 else 0.9), t, 0.9, 0.18)
+        t += length + rest
+        k += 1
+    for k, at in enumerate(np.arange(10.0, DUR - 10, 11.0)):
+        m.add(piano(freq(sc[[2, 4, 3][k % 3]]), 5.0, 0.34), at, 0.7, -0.3)
+    return m
+
+def track_zaffa():
+    """زفّة: إيقاع بلدي، وأكورديون الفرح، وعود يردّ عليه، وقانون يزخرف."""
+    m = Mix()
+    sc = scale(50, "hijaz", 2)
+    beat = 60 / 100
+    play_rhythm(m, RHYTHMS["baladi"], 0.0, DUR - 2, beat, 0.95)
+    # أكورديون: لحن الفرح، جملة قصيرة تتكرّر وترتفع في النصف الثاني
+    phrase = [(4, 1.0), (5, 0.5), (6, 1.0), (5, 0.5), (4, 1.0), (3, 1.0), (4, 1.5), (2, 0.5)]
+    t = 2.0
+    k = 0
+    while t < DUR - 6:
+        note, length = phrase[k % len(phrase)]
+        lift = 12 if 36 < t < 72 and k % 4 >= 2 else 0
+        m.add(accordion([freq(sc[note] + lift), freq(sc[note] + lift) * 2], length * beat * 2.1, 0.62), t, 0.95, 0.18)
+        t += length * beat * 2.0
+        k += 1
+    # عود يردّ بين الجمل
+    for k, at in enumerate(np.arange(1.0, DUR - 3, 2.0)):
+        note = sc[[0, 2, 4, 3][k % 4]]
+        m.add(pluck(freq(note), 1.6, 0.55 if k % 2 else 0.7, 0.62), at, 0.85, -0.25)
+    # قانون يزخرف في الذروة
+    for k, at in enumerate(np.arange(36.0, min(DUR - 6, 78.0), 0.5)):
+        m.add(qanun(freq(sc[[6, 5, 4, 6, 7, 6][k % 6]] + 12), 1.2, 0.32), at, 0.55, 0.32)
+    # وتريات تثبّت المقام
+    t = 0.0
+    i = 0
+    chords = [(0, 2, 4), (3, 5, 0), (4, 6, 1), (0, 2, 4)]
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(strings([freq(sc[chord[0]] - 12), freq(sc[chord[1]])], min(6.0, DUR - t), 0.14, attack=0.8, release=1.4), t, 0.75, 0.2)
+        t += 6.0
+        i += 1
+    return m
+
+def track_huzn():
+    """حنين: أكورديون بطيء على النهاوند، وقانون ينقر بين الجمل. للذكرى والحزن الخفيف."""
+    m = Mix()
+    sc = scale(48, "nahawand", 2)
+    chords = [(0, 2, 4), (5, 0, 2), (3, 5, 0), (4, 6, 1)]
+    t = 0.0
+    i = 0
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(strings([freq(sc[chord[0]] - 12), freq(sc[chord[1]])], min(12.0, DUR - t), 0.18, attack=3.6, release=4.6, vibrato=3.0), t, 0.85, 0.15)
+        m.add(bass(freq(sc[chord[0]] - 24), 8.0, 0.28), t, 0.8, 0.0)
+        t += 10.0
+        i += 1
+    melody = [(6, 2.6), (5, 1.4), (4, 2.8), (2, 1.6), (4, 2.2), (3, 3.0), (2, 2.0), (0, 3.4)]
+    t = 2.0
+    k = 0
+    while t < DUR - 8:
+        note, length = melody[k % len(melody)]
+        m.add(accordion([freq(sc[note]), freq(sc[note]) * 2], min(length + 0.8, 4.2), 0.5), t, 0.9, -0.18)
+        t += length * 1.05
+        k += 1
+    for k, at in enumerate(np.arange(5.0, DUR - 6, 4.5)):
+        m.add(qanun(freq(sc[[2, 4, 3, 0][k % 4]] + 12), 2.4, 0.26), at, 0.6, 0.3 if k % 2 else -0.3)
+    return m
+
+def track_liqaa():
+    """لقاء: راست دافئ، قانون يعزف أربيجيو، وأكورديون يمدّ تحته. للرومانسي الهادئ."""
+    m = Mix()
+    sc = scale(53, "rast", 2)
+    chords = [(0, 2, 4), (4, 6, 1), (3, 5, 0), (5, 0, 2)]
+    beat = 60 / 76
+    t = 0.0
+    i = 0
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(accordion([freq(sc[chord[0]] - 12), freq(sc[chord[1]])], min(7.5, DUR - t), 0.2), t, 0.85, 0.1)
+        m.add(bass(freq(sc[chord[0]] - 24), 4.0, 0.4), t, 0.8, 0.0)
+        t += 8.0
+        i += 1
+    # قانون: أربيجيو صاعد، ويهدأ في المقدمة والخاتمة
+    t = 0.5
+    i = 0
+    step = beat / 2
+    while t < DUR - 2:
+        chord = chords[i % len(chords)]
+        note = sc[chord[i % 3]] * (2 if i % 4 >= 2 else 1)
+        gain = 0.34 if t < 10 or t > DUR - 12 else 0.5
+        m.add(qanun(freq(note), 2.0, gain), t, 0.9, -0.2)
+        t += step
+        i += 1
+    # إيقاع خفيف في وسط المقطع فقط
+    play_rhythm(m, RHYTHMS["maqsum"], 24.0, DUR - 18, beat, 0.42)
+    return m
+
+def track_tahnia():
+    """تهنئة: أجراس سعيدة ووتريات خفيفة، لإعلان خبر حلو."""
+    m = Mix()
+    sc = scale(60, "ajam", 2)
+    chords = [(0, 2, 4), (3, 5, 0), (4, 6, 1), (5, 0, 2)]
+    beat = 60 / 88
+    t = 0.0
+    i = 0
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(strings([freq(sc[chord[0]] - 12), freq(sc[chord[1]]), freq(sc[chord[2]])], min(6.0, DUR - t), 0.14, attack=0.9, release=1.6), t, 0.8, 0.18)
+        m.add(bass(freq(sc[chord[0]] - 24), 2.4, 0.32), t, 0.8, 0.0)
+        t += 6.0
+        i += 1
+    melody = [4, 6, 7, 6, 4, 2, 4, 7]
+    t = 0.8
+    k = 0
+    while t < DUR - 4:
+        m.add(bell(freq(sc[melody[k % len(melody)]] + 12), 2.2, 0.5 if k % 4 == 0 else 0.34), t, 0.85, 0.25 if k % 2 else -0.25)
+        t += beat * 1.5
+        k += 1
+    for k, at in enumerate(np.arange(4.0, DUR - 4, 2.0)):
+        if k % 4 == 0:
+            m.add(drum("tak", 0.3), at, 0.4, -0.25)
+    return m
+
+def track_sakina():
+    """سكينة: صبا هادئة جدًا، قانون متفرّق ووتر خفيف بلا إيقاع. للعزاء أو رسالة صامتة."""
+    m = Mix()
+    sc = scale(50, "saba", 2)
+    chords = [(0, 2, 4), (2, 4, 6), (1, 3, 5), (0, 2, 4)]
+    t = 0.0
+    i = 0
+    while t < DUR:
+        chord = chords[i % len(chords)]
+        m.add(strings([freq(sc[chord[0]] - 12), freq(sc[chord[1]])], min(14.0, DUR - t), 0.16, attack=4.6, release=5.2, vibrato=2.6), t, 0.85, 0.0)
+        t += 12.0
+        i += 1
+    notes = [4, 3, 2, 1, 2, 0]
+    t = 4.0
+    k = 0
+    while t < DUR - 8:
+        m.add(qanun(freq(sc[notes[k % len(notes)]] + 12), 3.6, 0.3), t, 0.7, 0.25 if k % 2 else -0.25)
+        t += 5.5
+        k += 1
+    for k, at in enumerate(np.arange(12.0, DUR - 12, 14.0)):
+        m.add(bass(freq(sc[[0, 2][k % 2]] - 24), 10.0, 0.22), at, 0.7, 0.0)
+    return m
+
 TRACKS = {
     "whisper": track_whisper,
     "tide": track_tide,
@@ -445,6 +703,12 @@ TRACKS = {
     "nile": track_nile,
     "cinema": track_cinema,
     "lace": track_lace,
+    "longing": track_longing,
+    "zaffa": track_zaffa,
+    "huzn": track_huzn,
+    "liqaa": track_liqaa,
+    "tahnia": track_tahnia,
+    "sakina": track_sakina,
 }
 
 if __name__ == "__main__":

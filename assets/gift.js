@@ -260,7 +260,6 @@ export const mountGift = (container, payload, options = {}) => {
           ${closing ? `<p class="lv-close__line">${esc(closing)}</p>` : ""}
           <p class="lv-close__to">من ${esc(data.from)} إلى ${esc(data.to)}</p>
           <span class="lv-heart" aria-hidden="true"></span>
-          <p class="lv-foot">صُنعت على <a href="/">غزل</a></p>
         </section>
         ${musicButton}
         <div class="lv-scroll-cue" aria-hidden="true"><span></span></div>

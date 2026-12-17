@@ -55,7 +55,7 @@ export const TIERS = [
     revisions: 1,
     bullets: [
       "كل ما في «الصفحة»",
-      "موسيقى: ثمانية مقاطع أصلية أو رابط تختاره",
+      "موسيقى: أربعة عشر مقطعًا من عندنا، أو ملف ترفعه أنت",
       "حتى ٦ صور",
       "اختيار المظهر من تسعة",
       "رسالة حتى ٨٠٠ حرف",
@@ -223,7 +223,7 @@ export const THEME_IDS = THEMES.map((theme) => theme.id);
 
 // ------------------------------------------------------------------ الموسيقى
 //
-// ثمانية مقاطع صُنعت لهذا المشروع خصيصًا: كل نغمة فيها موجة تُحسب في
+// أربعة عشر مقطعًا صُنعت لهذا المشروع خصيصًا: كل نغمة فيها موجة تُحسب في
 // scripts/make-music.py (بيانو، ووتريات، وعود، وناي، وجرس، وإيقاع يد)، فلا
 // عيّنة ولا تسجيل ولا أغنية لأحد فيها. لا حقّ لطرف ثالث ولا سؤال ترخيص،
 // ويجوز للعميل بيع صفحته وعلى الصفحة هذه الموسيقى.
@@ -231,14 +231,20 @@ export const THEME_IDS = THEMES.map((theme) => theme.id);
 // البديل: رابط يختاره العميل. الصفحة تعرضه زرًّا يفتحه في تاب جديد، ولا تُشغّل
 // من عند غيرنا شيئًا.
 export const TRACKS = [
-  { id: "whisper", title: "همس", note: "بيانو على مقام الراست، ووتريات تحته", fits: "وردة، كلاسيكي", file: "/music/whisper.mp3", seconds: 96 },
-  { id: "tide", title: "مدّ", note: "وتريات عريضة وباص عميق، بلا إيقاع", fits: "منتصف الليل، سينمائي", file: "/music/tide.mp3", seconds: 96 },
-  { id: "dawn", title: "فجر", note: "جرس يعزف لحنًا قصيرًا فوق وتر هادئ", fits: "عاجي، زخرفي", file: "/music/dawn.mp3", seconds: 96 },
-  { id: "oud", title: "عود", note: "تقاسيم حجاز، وإيقاع يد في نصفها الثاني", fits: "عثماني، زخرفي", file: "/music/oud.mp3", seconds: 96 },
-  { id: "ney", title: "ناي", note: "لحن طويل على البياتي، ووتر يفتح تحته", fits: "عثماني، فرعوني", file: "/music/ney.mp3", seconds: 96 },
-  { id: "nile", title: "نيل", note: "إيقاع يد ثابت وباص طويل وناي يعبر", fits: "فرعوني، فرح", file: "/music/nile.mp3", seconds: 96 },
-  { id: "cinema", title: "سينما", note: "وتريات عريضة ونبض منخفض وبيانو بطيء", fits: "سينمائي، فرح", file: "/music/cinema.mp3", seconds: 96 },
-  { id: "lace", title: "دانتيلا", note: "علبة موسيقى سريعة، جرسان يتلاحقان", fits: "عاجي، عيد ميلاد", file: "/music/lace.mp3", seconds: 96 },
+  { id: "liqaa", title: "لقاء", mood: "رومانسي دافئ", note: "راست، قانون يعزف وأكورديون يمدّ تحته", fits: "حب، خطوبة", file: "/music/liqaa.mp3", seconds: 96 },
+  { id: "whisper", title: "همس", mood: "هادئ وحميم", note: "بيانو على الراست ووتريات خفيفة", fits: "حب، ذكرى", file: "/music/whisper.mp3", seconds: 96 },
+  { id: "tide", title: "مدّ", mood: "ساكن وعريض", note: "وتريات عريضة وباص عميق، بلا إيقاع", fits: "منتصف الليل، سينمائي", file: "/music/tide.mp3", seconds: 96 },
+  { id: "dawn", title: "فجر", mood: "صباحي خفيف", note: "جرس يعزف لحنًا قصيرًا فوق وتر هادئ", fits: "عاجي، عيد ميلاد", file: "/music/dawn.mp3", seconds: 96 },
+  { id: "oud", title: "عود", mood: "شرقي دافئ", note: "تقاسيم حجاز على العود، وإيقاع في نصفها الثاني", fits: "عثماني، زخرفي", file: "/music/oud.mp3", seconds: 96 },
+  { id: "ney", title: "ناي", mood: "شوق شرقي", note: "لحن طويل على البياتي، ووتر يفتح تحته", fits: "عثماني، فرعوني", file: "/music/ney.mp3", seconds: 96 },
+  { id: "longing", title: "شوق", mood: "شوق طويل", note: "ناي متقطّع على الكرد بمسافات وسكوت", fits: "فراق، رسالة", file: "/music/longing.mp3", seconds: 96 },
+  { id: "zaffa", title: "زفّة", mood: "فرح وزغرودة", note: "إيقاع بلدي وأكورديون وعود وقانون", fits: "فرح، كتب كتاب", file: "/music/zaffa.mp3", seconds: 96 },
+  { id: "nile", title: "نيل", mood: "إيقاع وحركة", note: "طبلة ثابتة وباص طويل وناي يعبر", fits: "فرعوني، فرح", file: "/music/nile.mp3", seconds: 96 },
+  { id: "tahnia", title: "تهنئة", mood: "خبر حلو", note: "أجراس سعيدة ووتريات خفيفة", fits: "مولود، عيد", file: "/music/tahnia.mp3", seconds: 96 },
+  { id: "lace", title: "دانتيلا", mood: "مرح خفيف", note: "علبة موسيقى سريعة، جرسان يتلاحقان", fits: "عيد ميلاد، عاجي", file: "/music/lace.mp3", seconds: 96 },
+  { id: "cinema", title: "سينما", mood: "واسع ومؤثر", note: "وتريات عريضة ونبض منخفض وبيانو بطيء", fits: "سينمائي، فرح", file: "/music/cinema.mp3", seconds: 96 },
+  { id: "huzn", title: "حنين", mood: "ذكرى وحزن خفيف", note: "أكورديون بطيء على النهاوند وقانون ينقر", fits: "ذكرى، رسالة", file: "/music/huzn.mp3", seconds: 96 },
+  { id: "sakina", title: "سكينة", mood: "عزاء وسكون", note: "صبا هادئة، قانون متفرّق بلا إيقاع", fits: "عزاء، رسالة صامتة", file: "/music/sakina.mp3", seconds: 96 },
 ];
 
 export const TRACK = (id) => TRACKS.find((track) => track.id === id) || null;
