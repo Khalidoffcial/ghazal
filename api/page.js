@@ -11,12 +11,12 @@ import {
   json,
   PHOTO_TYPES,
   photoPath,
+  envPresence,
   probeStorage,
   purge,
   str,
   storage,
-  storageMode,
-  tokenReport,
+  tokenCandidates,
 } from "./_lib.js";
 
 const publicView = (record) => ({
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
     const query = req.query || {};
 
-    // فحص صحة: يقول هل المتغيّر موجود، وهل يعمل. لا يُرجع قيمة أي متغيّر.
+    // فحص صحة: أي طريق مصادقة يعمل، وما نص فشل غيره. لا قيمة توكن ولا مقطع منها.
     if (query.a === "health") {
       const probe = await probeStorage();
       return json(res, 200, {
@@ -49,8 +49,14 @@ export default async function handler(req, res) {
         storage: probe.ok,
         mode: probe.mode,
         reason: probe.reason,
-        tokenName: probe.tokenName,
-        tokens: await tokenReport(),
+        auth: probe.auth,
+        env: envPresence(),
+        tokens: tokenCandidates().map((candidate) => ({
+          name: candidate.name,
+          length: candidate.length,
+          shape: candidate.shape,
+        })),
+        attempts: probe.attempts,
       });
     }
 

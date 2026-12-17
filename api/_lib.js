@@ -3,22 +3,17 @@
 //
 // التخزين هو Vercel Blob ولا شيء غيره: لا قاعدة بيانات، ولا حساب للزائر.
 // مجلد واحد لكل صفحة تحت معرّف عشوائي، والسجل ملف JSON داخله.
+//
+// المصادقة: لا نفترض شكلًا ولا اسمًا واحدًا. كل متغيّر توكن موجود يُجرَّب كما هو،
+// ثم يُجرَّب مسار OIDC الذي يستعمله Vercel في المشاريع الجديدة (BLOB_STORE_ID مع
+// VERCEL_OIDC_TOKEN). أول طريق يعمل يُستعمل ويُسمّى في فحص الصحة، والفشل يُعاد
+// بنصّه كما رجعه الـ SDK ليعرف صاحب الموقع السبب بلا تخمين.
 // ==========================================================================
 
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
-// العنوان يُقرأ من الطلب نفسه، فيعمل المشروع على أي نطاق: vercel.app الافتراضي،
-// أو نطاق خاص لاحقًا، بلا تعديل سطر.
-export const siteUrl = (req) => {
-  const headers = (req && req.headers) || {};
-  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim();
-  if (!host) return "https://ghazal.vercel.app";
-  const proto = String(headers["x-forwarded-proto"] || "").split(",")[0].trim();
-  if (proto) return `${proto}://${host}`;
-  return /^(localhost|127\.|\[::1\])/.test(host) ? `http://${host}` : `https://${host}`;
-};
 export const TTL_DAYS = 180;
 export const PREFIX = "pages/";
 export const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -26,34 +21,19 @@ export const ID_PATTERN = /^[A-Za-z0-9_-]{16,40}$/;
 export const MAX_PHOTO_BYTES = 1_500_000;
 export const PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-export const adminKey = () => process.env.GHAZAL_ADMIN_KEY || "";
-// أسماء التوكن المقبولة: الاسم الذي يحقنه Vercel وحده، وأي نسخة مرقّمة ينشئها
-// لوحة التحكم عند ربط مخزن ثانٍ بالمشروع. التوكن الملصوق يدويًا قد يكون قديمًا
-// أو ناقصًا، فلا يُترك يحجب الاسم المحقون: كل الأسماء تُجرَّب، وأول واحد يعمل
-// يُستعمل ويُذكَر اسمه في فحص الصحة.
-const TOKEN_NAME = /^(VERCEL_)?BLOB_READ_WRITE_TOKEN(_\d+)?$/i;
-
-export const tokenCandidates = () => {
-  const names = Object.keys(process.env)
-    .filter((name) => TOKEN_NAME.test(name))
-    .sort((left, right) => left.length - right.length || left.localeCompare(right));
-  const out = [];
-  for (const name of names) {
-    const value = String(process.env[name] || "").trim();
-    if (!value) continue;
-    out.push({ name, value, shape: /^vercel_blob_rw_/.test(value) ? "vercel_blob_rw" : "unexpected" });
-  }
-  return out;
+// العنوان يُقرأ من الطلب نفسه، فيعمل المشروع على أي نطاق: vercel.app الافتراضي،
+// أو نطاق خاص لاحقًا، بلا تعديل سطر.
+export const siteUrl = (req) => {
+  const headers = (req && req.headers) || {};
+  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim();
+  if (!host) return "https://ghazal-hub.vercel.app";
+  const proto = String(headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  if (proto) return `${proto}://${host}`;
+  return /^(localhost|127\.|\[::1\])/.test(host) ? `http://${host}` : `https://${host}`;
 };
 
-export const blobToken = () => {
-  const all = tokenCandidates();
-  const first = all.find((candidate) => candidate.shape === "vercel_blob_rw") || all[0];
-  return first ? first.value : "";
-};
+export const adminKey = () => String(process.env.GHAZAL_ADMIN_KEY || "").trim();
 const localDir = () => process.env.GHAZAL_LOCAL_DIR || "";
-// وجود المتغيّر لا يعني أنه يعمل. هذا فحص وجود فقط؛ أن يعمل يُعرف بـ probeStorage.
-export const configured = () => Boolean(localDir() || blobToken());
 
 export const json = (res, status, body) => {
   res.setHeader("content-type", "application/json; charset=utf-8");
@@ -91,6 +71,96 @@ export const keyMatches = (given, expected) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
+// ---------------------------------------------------------------- المصادقة
+
+const TOKEN_NAME = /^(VERCEL_)?BLOB_READ_WRITE_TOKEN(_\d+)?$/i;
+const readEnv = (name) => String(process.env[name] || "").trim();
+
+// كل توكن موجود، أيًّا كان شكله. الشكل يُبلَّغ عنه ولا يُستخدم حاجزًا: الشكل
+// المتوقّع `vercel_blob_rw_`، وقد يأتي غيره من إصدار مستقبلي أو من وكيل.
+export const tokenCandidates = () =>
+  Object.keys(process.env)
+    .filter((name) => TOKEN_NAME.test(name))
+    .sort((left, right) => left.length - right.length || left.localeCompare(right))
+    .map((name) => {
+      const value = readEnv(name);
+      return value
+        ? { name, value, length: value.length, shape: /^vercel_blob_rw_/.test(value) ? "vercel_blob_rw" : "other" }
+        : null;
+    })
+    .filter(Boolean);
+
+export const envPresence = () => ({
+  BLOB_READ_WRITE_TOKEN: Boolean(readEnv("BLOB_READ_WRITE_TOKEN")),
+  BLOB_STORE_ID: Boolean(readEnv("BLOB_STORE_ID")),
+  VERCEL_OIDC_TOKEN: Boolean(readEnv("VERCEL_OIDC_TOKEN")),
+});
+
+// طرق المصادقة بالترتيب: كل توكن، ثم OIDC.
+const authModes = () => {
+  const modes = tokenCandidates().map((candidate) => ({
+    label: candidate.name,
+    token: candidate.value,
+    storeId: "",
+  }));
+  const storeId = readEnv("BLOB_STORE_ID");
+  if (storeId || readEnv("VERCEL_OIDC_TOKEN")) {
+    modes.push({ label: "oidc", token: "", storeId });
+  }
+  return modes;
+};
+
+const authOptions = (mode) => {
+  const options = {};
+  if (mode.token) options.token = mode.token;
+  if (mode.storeId) options.storeId = mode.storeId;
+  return options;
+};
+
+// وجود أي طريق مصادقة. لا يعني أنه يعمل؛ أن يعمل يُعرف بـ probeStorage.
+export const configured = () => Boolean(localDir() || authModes().length);
+export const blobToken = () => {
+  const first = tokenCandidates()[0];
+  return first ? first.value : "";
+};
+
+let workingLabel = "";
+let workingMode = null;
+
+const knownFirst = () => {
+  const modes = authModes();
+  if (!workingLabel) return modes;
+  const known = modes.find((mode) => mode.label === workingLabel);
+  return known ? [known, ...modes.filter((mode) => mode !== known)] : modes;
+};
+
+const withAuth = async (run) => {
+  const modes = knownFirst();
+  if (!modes.length) {
+    const failure = new Error("no_auth");
+    failure.code = "no_auth";
+    throw failure;
+  }
+  let last = null;
+  for (const mode of modes) {
+    try {
+      const result = await run(authOptions(mode));
+      workingLabel = mode.label;
+      workingMode = mode;
+      return result;
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw last;
+};
+
+const describeError = (error) => {
+  const status = (error && (error.status || error.statusCode)) || "";
+  const message = String((error && error.message) || error || "").slice(0, 240);
+  return `${status ? `${status}: ` : ""}${message.replace(/vercel_blob_[A-Za-z0-9_]+/g, "vercel_blob_***")}`;
+};
+
 // ---------------------------------------------------------------- التخزين
 
 const blobSdk = async () => {
@@ -104,42 +174,7 @@ const blobSdk = async () => {
 };
 
 // الوضع يُقرأ من أول ردّ للمخزن: خاص إن أمكن، وإلا عام على مسار عشوائي.
-// الصور لا تُخدم إلا من مسار داخل سجل حيّ، فالمسار نفسه لا يُعطي شيئًا.
 let accessMode = "";
-let workingToken = "";
-let workingName = "";
-
-const AUTH_ERROR = /401|403|unauthor|invalid token|token/i;
-
-const usable = () => {
-  const all = tokenCandidates().filter((candidate) => candidate.shape === "vercel_blob_rw");
-  if (!workingToken) return all;
-  const known = all.find((candidate) => candidate.value === workingToken);
-  return known ? [known, ...all.filter((candidate) => candidate !== known)] : all;
-};
-
-const withToken = async (run) => {
-  const list = usable();
-  if (!list.length) {
-    const failure = new Error("no_token");
-    failure.code = "no_token";
-    throw failure;
-  }
-  let last = null;
-  for (const candidate of list) {
-    try {
-      const result = await run(candidate.value);
-      workingToken = candidate.value;
-      workingName = candidate.name;
-      return result;
-    } catch (error) {
-      last = error;
-    }
-  }
-  throw last;
-};
-
-
 
 export const storage = {
   async put(pathname, body, contentType) {
@@ -150,14 +185,14 @@ export const storage = {
       return;
     }
     const { put } = await blobSdk();
-    await withToken(async (token) => {
-      const options = { contentType, addRandomSuffix: false, allowOverwrite: true, token };
+    await withAuth(async (auth) => {
+      const options = { contentType, addRandomSuffix: false, allowOverwrite: true, ...auth };
       try {
         await put(pathname, body, { ...options, access: "private" });
         accessMode = "private";
       } catch (error) {
-        // فشل التوكن يعني تجربة الاسم التالي، لا التحويل إلى مخزن عام.
-        if (AUTH_ERROR.test(String((error && error.message) || ""))) throw error;
+        // فشل المصادقة يعني تجربة الطريق التالي، لا التحويل إلى مخزن عام.
+        if (/401|403|unauthor|invalid/i.test(String((error && error.message) || ""))) throw error;
         await put(pathname, body, { ...options, access: "public" });
         accessMode = "public";
       }
@@ -174,10 +209,10 @@ export const storage = {
       }
     }
     const { get } = await blobSdk();
-    return withToken(async (token) => {
+    return withAuth(async (auth) => {
       for (const access of ["private", "public"]) {
         try {
-          const result = await get(pathname, { access, token, useCache: false });
+          const result = await get(pathname, { access, useCache: false, ...auth });
           if (result?.statusCode === 200) {
             return {
               bytes: Buffer.from(await new Response(result.stream).arrayBuffer()),
@@ -185,7 +220,7 @@ export const storage = {
             };
           }
         } catch (error) {
-          if (AUTH_ERROR.test(String((error && error.message) || ""))) throw error;
+          if (/401|403|unauthor|invalid/i.test(String((error && error.message) || ""))) throw error;
         }
       }
       return null;
@@ -213,8 +248,8 @@ export const storage = {
       return rows;
     }
     const { list } = await blobSdk();
-    return withToken(async (token) => {
-      const { blobs } = await list({ prefix, token, limit: 1000 });
+    return withAuth(async (auth) => {
+      const { blobs } = await list({ prefix, limit: 1000, ...auth });
       return blobs.map((blob) => ({ pathname: blob.pathname }));
     });
   },
@@ -232,47 +267,49 @@ export const storage = {
       return;
     }
     const { del } = await blobSdk();
-    await withToken(async (token) => {
-      await del(pathnames, { token });
+    await withAuth(async (auth) => {
+      await del(pathnames, { ...auth });
     });
   },
 };
 
 export const storageMode = () => (localDir() ? "local" : accessMode || "unknown");
 
-// فحص الصحة: هل يعمل المخزن فعلًا بهذا المشروع؟ لا يُرجع قيمة أي متغيّر، بل
-// اسمه وشكله وطوله، وهل نجح معه الوصول. هذا ما يميّز "المتغيّر موجود" من
-// "المتغيّر يعمل".
-export const tokenReport = async () => {
-  const out = [];
-  for (const candidate of tokenCandidates()) {
-    let works = false;
-    if (candidate.shape === "vercel_blob_rw") {
-      try {
-        const { list } = await blobSdk();
-        await list({ prefix: PREFIX, token: candidate.value, limit: 1 });
-        works = true;
-      } catch (error) {
-        works = false;
-      }
-    }
-    out.push({ name: candidate.name, shape: candidate.shape, length: candidate.value.length, works });
-  }
-  return out;
-};
-
+// فحص الصحة: أي طريق مصادقة يعمل فعلًا، وأيها فشل وبأي نص. لا قيمة توكن تُرجع،
+// ولا مقطع منها؛ الاسم والطول والشكل، ونص خطأ الـ SDK وحده.
 export const probeStorage = async () => {
-  if (localDir()) return { ok: true, mode: "local", reason: "", tokenName: "local" };
-  const candidates = tokenCandidates();
-  if (!candidates.length) return { ok: false, mode: "unknown", reason: "no_token", tokenName: "" };
-  try {
-    await storage.list(PREFIX);
-    return { ok: true, mode: storageMode(), reason: "", tokenName: workingName || candidates[0].name };
-  } catch (error) {
-    const message = String((error && error.message) || "");
-    const reason = (error && error.code) === "no_token" ? "no_token" : AUTH_ERROR.test(message) ? "rejected" : "store";
-    return { ok: false, mode: storageMode(), reason, tokenName: "" };
+  if (localDir()) {
+    return { ok: true, mode: "local", reason: "", auth: "local", attempts: [] };
   }
+  const modes = authModes();
+  if (!modes.length) {
+    return { ok: false, mode: storageMode(), reason: "no_auth", auth: "", attempts: [] };
+  }
+  const attempts = [];
+  for (const mode of modes) {
+    let ok = false;
+    let error = "";
+    try {
+      const { list } = await blobSdk();
+      await list({ prefix: PREFIX, limit: 1, ...authOptions(mode) });
+      ok = true;
+    } catch (failure) {
+      error = describeError(failure);
+    }
+    attempts.push({ auth: mode.label, ok, error });
+    if (ok && !workingLabel) {
+      workingLabel = mode.label;
+      workingMode = mode;
+    }
+  }
+  const good = attempts.find((attempt) => attempt.ok);
+  return {
+    ok: Boolean(good),
+    mode: storageMode(),
+    reason: good ? "" : "failed",
+    auth: good ? good.auth : "",
+    attempts,
+  };
 };
 
 // ---------------------------------------------------------------- السجل
