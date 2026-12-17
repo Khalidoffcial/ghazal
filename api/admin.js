@@ -221,7 +221,7 @@ export default async function handler(req, res) {
       return json(res, 503, {
         ok: false,
         error: "storage_denied",
-        message: `المخزن رفض الوصول: ${first ? first.error : "لا طريق مصادقة يعمل"}. صحّح التوكن في Vercel ثم أعد النشر.`,
+        message: `التخزين لا يعمل: ${first ? first.error : "لا طريق مصادقة يعمل"}. صحّح قيمة توكن المخزن في Vercel ثم أعد النشر.`,
         probe: { reason: probe.reason, auth: probe.auth, attempts: probe.attempts },
       });
     }
