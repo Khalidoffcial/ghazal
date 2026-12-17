@@ -7,6 +7,7 @@
 // صاحب الموقع نفسه.
 import {
   adminKey,
+  AUDIO_PATTERN,
   configured,
   findRecord,
   ID_PATTERN,
@@ -40,15 +41,34 @@ const decodePhoto = (value) => {
   return { buffer, contentType: `image/${match[1]}`, ext: match[1] === "jpeg" ? "jpg" : match[1] };
 };
 
+// عنوان المقطع يُستخرج ولا يُخزَّن كما جاء: المضيف يُفحص، والمعرّف يُستخرج،
+// فما يُحفظ في السجل هو ما نعرف كيف نعرضه، لا نصّ أدخله أحد.
+const soundcloudUrl = (value) => {
+  const raw = str(value, 500);
+  const match = /^https?:\/\/(?:www\.|m\.)?soundcloud\.com\/[^\s]+$/i.exec(raw);
+  if (!match) return "";
+  return raw.replace(/^http:\/\//i, "https://");
+};
+
 const cleanMusic = (raw, tier) => {
   if (!tier.music || !raw || typeof raw !== "object") return null;
-  if (raw.kind === "track") {
+  const kind = str(raw.kind, 12);
+  if (kind === "track") {
     const track = TRACK(str(raw.track, 20));
     return track ? { kind: "track", track: track.id } : null;
   }
-  if (raw.kind === "link") {
+  if (kind === "link") {
     const url = str(raw.url, 500);
     return /^https?:\/\/[^\s]+$/i.test(url) ? { kind: "link", url } : null;
+  }
+  if (kind === "upload") {
+    const path = str(raw.path, 120);
+    if (!AUDIO_PATTERN.test(path)) return null;
+    return { kind: "upload", path, name: str(raw.name, 60), bytes: Number(raw.bytes) || 0 };
+  }
+  if (kind === "soundcloud") {
+    const url = soundcloudUrl(raw.url);
+    return url ? { kind: "soundcloud", url } : null;
   }
   return null;
 };
@@ -131,8 +151,19 @@ const save = async (req, res, origin, existingId) => {
   }
 
   const music = cleanMusic(body.music, tier);
-  if (body.music && body.music.kind === "link" && !music) {
-    return json(res, 400, { ok: false, error: "music", message: "رابط الموسيقى يجب أن يبدأ بـ https://" });
+  if (body.music && body.music.kind && !music) {
+    const messages = {
+      link: "رابط الموسيقى يجب أن يبدأ بـ https://",
+      soundcloud: "الرابط مش رابط SoundCloud. الصق رابط المقطع من soundcloud.com.",
+      upload: "الملف المرفوع غير مقبول. ارفعه مرة أخرى.",
+    };
+    return json(res, 400, { ok: false, error: "music", message: messages[body.music.kind] || "الموسيقى غير مقبولة." });
+  }
+  // ملف مرفوع لا يُقبل بالثقة: لازم يكون موجودًا فعلًا في المخزن.
+  if (music && music.kind === "upload") {
+    const file = await storage.get(music.path);
+    if (!file) return json(res, 400, { ok: false, error: "music", message: "الملف المرفوع مش موجود. ارفعه مرة أخرى." });
+    music.bytes = file.bytes.length;
   }
 
   const id = existingId || newId();
@@ -166,6 +197,15 @@ const save = async (req, res, origin, existingId) => {
     photoExt,
   };
   await writeRecord(record);
+
+  // استبدال أغنية بأخرى: القديمة تُحذف، فلا تبقى أغنية يتيمة في المخزن.
+  const before = previous && previous.music;
+  if (before && before.kind === "upload" && (!music || music.kind !== "upload" || music.path !== before.path)) {
+    if (AUDIO_PATTERN.test(String(before.path || ""))) {
+      const rows = await storage.list(String(before.path).replace(/[^/]+$/, ""));
+      if (rows.length) await storage.remove(rows.map((row) => row.pathname));
+    }
+  }
 
   return json(res, 200, {
     ok: true,

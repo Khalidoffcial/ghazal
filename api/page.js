@@ -4,6 +4,8 @@
 // حيّة غير ملغاة وغير منتهية تُقرأ، وما عداها 410.
 import {
   assetUrl,
+  AUDIO_EXT_TYPES,
+  AUDIO_PATTERN,
   configured,
   findRecord,
   ID_PATTERN,
@@ -58,6 +60,22 @@ export default async function handler(req, res) {
         write: probe.write,
         writeError: probe.writeError,
       });
+    }
+
+    // ---------------------------------------------------------- أغنية مرفوعة
+    // نفس حماية الصور: مسار مطابق للنمط، ومخزن خاص، ولا قراءة من أي مسار آخر.
+    if (query.audio) {
+      const pathname = String(query.audio);
+      if (!AUDIO_PATTERN.test(pathname)) return json(res, 400, { ok: false, error: "bad_audio" });
+      const file = await storage.get(pathname);
+      if (!file) return json(res, 404, { ok: false, error: "not_found" });
+      const ext = pathname.slice(pathname.lastIndexOf(".") + 1);
+      res.setHeader("content-type", AUDIO_EXT_TYPES[ext] || "audio/mpeg");
+      res.setHeader("cache-control", "private, max-age=86400");
+      res.setHeader("accept-ranges", "none");
+      res.setHeader("x-content-type-options", "nosniff");
+      res.setHeader("x-robots-tag", "noindex, nofollow, noarchive");
+      return res.status(200).send(file.bytes);
     }
 
     // ---------------------------------------------------------- صورة

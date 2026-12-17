@@ -428,6 +428,41 @@ export const probeStorage = async () => {
 
 // ---------------------------------------------------------------- السجل
 
+// ---------------------------------------------------------------- موسيقى العميل
+//
+// ملف الصوت الذي يرفعه العميل يُخزَّن كصورة: مخزن خاص، لا رابط عام، ويُقرأ من
+// مسارنا وحده. المعرّف عشوائي 16 بايت، فلا يُخمَّن المسار.
+export const AUDIO_PREFIX = "music/";
+export const MAX_AUDIO_BYTES = 4_000_000;
+export const AUDIO_TYPES = {
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "m4a",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/wave": "wav",
+};
+export const AUDIO_EXT_TYPES = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav" };
+export const AUDIO_PATTERN = /^music\/[A-Za-z0-9_-]{16,40}\/song\.(mp3|m4a|ogg|wav)$/;
+export const audioPath = (id, ext) => `${AUDIO_PREFIX}${id}/song.${ext}`;
+export const audioUrl = (pathname) => `/api/page?audio=${encodeURIComponent(pathname)}`;
+export const audioDir = (pathname) => String(pathname).slice(0, String(pathname).lastIndexOf("/") + 1);
+
+// النوع من أول بايتات الملف لا من الترويسة وحدها: ملف باسم mp3 وليس mp3 لا يُقبل.
+export const sniffAudio = (buffer) => {
+  if (!buffer || buffer.length < 2048) return "";
+  const head = buffer.subarray(0, 12);
+  if (head.subarray(0, 3).toString("latin1") === "ID3") return "mp3";
+  if (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) return "mp3";
+  if (head.subarray(4, 8).toString("latin1") === "ftyp") return "m4a";
+  if (head.subarray(0, 4).toString("latin1") === "OggS") return "ogg";
+  if (head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WAVE") return "wav";
+  return "";
+};
+
 export const recordPath = (id) => `${PREFIX}${id}/record.json`;
 export const photoPath = (id, slot, ext) => `${PREFIX}${id}/${slot}.${ext}`;
 export const assetUrl = (pathname) => `/api/page?asset=${encodeURIComponent(pathname)}`;
@@ -503,9 +538,21 @@ export const readRsvps = async (id) => {
 
 // الحذف يشمل التأكيدات: صفحة أُلغيت أو انتهت لا تُبقي أسماء ضيوفها.
 export const purge = async (id) => {
+  let record = null;
+  try {
+    record = await findRecord(id);
+  } catch (error) {
+    record = null;
+  }
   const rows = await storage.list(`${PREFIX}${id}/`);
   const guests = await storage.list(rsvpDir(id));
   const all = [...rows, ...guests].map((row) => row.pathname);
+  // أغنية رفعها العميل تُحذف مع صفحتها، فلا تبقى أغنية لصفحة انتهت.
+  const music = record && record.music;
+  if (music && music.kind === "upload" && AUDIO_PATTERN.test(String(music.path || ""))) {
+    const songRows = await storage.list(audioDir(music.path));
+    for (const row of songRows) all.push(row.pathname);
+  }
   if (all.length) await storage.remove(all);
 };
 

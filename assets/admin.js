@@ -307,18 +307,25 @@ const formHtml = () => `
         <span>الموسيقى</span>
         <div class="lv-chips" id="f-music">
           <button class="lv-chip" type="button" data-music="none" aria-pressed="${state.form.musicKind === "none"}">بدون</button>
+          <button class="lv-chip" type="button" data-music="upload" aria-pressed="${state.form.musicKind === "upload"}">ملف من الموبايل</button>
+          <button class="lv-chip" type="button" data-music="soundcloud" aria-pressed="${state.form.musicKind === "soundcloud"}">SoundCloud</button>
+          <button class="lv-chip" type="button" data-music="link" aria-pressed="${state.form.musicKind === "link"}">رابط آخر</button>
           ${TRACKS.map(
             (track) =>
               `<button class="lv-chip" type="button" data-music="${track.id}" aria-pressed="${
                 state.form.musicKind === "track" && state.form.track === track.id
               }">${track.title}</button>`
           ).join("")}
-          <button class="lv-chip" type="button" data-music="link" aria-pressed="${
-            state.form.musicKind === "link"
-          }">رابط من العميل</button>
         </div>
         <span class="lv-field__count" id="f-music-note"></span>
+
+        <div class="lv-song-upload" id="f-song-wrap" hidden>
+          <input type="file" id="f-song" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/*,.mp3,.m4a,.ogg,.wav" />
+          <span class="lv-field__count" id="f-song-note">MP3 أو M4A أو OGG أو WAV، حتى ٤ ميجا.</span>
+        </div>
+
         <input dir="ltr" id="f-music-url" placeholder="https://" value="${esc(state.form.musicUrl)}" hidden />
+        <span class="lv-field__count" id="f-music-hint" hidden></span>
       </div>
     </div>
 
@@ -412,8 +419,30 @@ const sync = () => {
   const musicNote = document.getElementById("f-music-note");
   if (musicNote) musicNote.textContent = current.music ? "" : "الموسيقى تبدأ من طابق «موسيقى ومظهر».";
 
+  const urlKinds = ["soundcloud", "link"];
   const musicUrl = document.getElementById("f-music-url");
-  if (musicUrl) musicUrl.hidden = !(current.music && form.musicKind === "link");
+  if (musicUrl) {
+    musicUrl.hidden = !(current.music && urlKinds.includes(form.musicKind));
+    musicUrl.placeholder = form.musicKind === "soundcloud" ? "https://soundcloud.com/..." : "https://";
+  }
+  const hint = document.getElementById("f-music-hint");
+  if (hint) {
+    const hints = {
+      soundcloud: "SoundCloud يعزف في الخلفية بعد أول لمسة من الضيف.",
+      upload: "",
+      link: "رابط يفتح في تاب جديد؛ الصفحة مش بتشغّله.",
+    };
+    hint.textContent = current.music ? hints[form.musicKind] || "" : "";
+    hint.hidden = !hint.textContent;
+  }
+  const songWrap = document.getElementById("f-song-wrap");
+  if (songWrap) songWrap.hidden = !(current.music && form.musicKind === "upload");
+  const songNote = document.getElementById("f-song-note");
+  if (songNote && form.musicKind === "upload") {
+    songNote.textContent = form.musicName
+      ? `مرفوع: ${form.musicName} — ${(form.musicBytes / 1048576).toFixed(1)} ميجا`
+      : "MP3 أو M4A أو OGG أو WAV، حتى ٤ ميجا.";
+  }
 
   const save = document.getElementById("f-save");
   if (save) save.textContent = state.editing ? "احفظ التعديل" : "أنشئ الصفحة";
@@ -508,13 +537,47 @@ const wireForm = () => {
     if (!button || button.disabled) return;
     const id = button.getAttribute("data-music");
     if (id === "none") state.form.musicKind = "none";
-    else if (id === "link") state.form.musicKind = "link";
+    else if (["link", "soundcloud", "upload"].includes(id)) state.form.musicKind = id;
     else {
       state.form.musicKind = "track";
       state.form.track = id;
     }
     sync();
   });
+
+  // رفع الأغنية: الملف يروح للمخزن أولًا، والصفحة تحفظ مساره فقط.
+  const songInput = document.getElementById("f-song");
+  if (songInput) {
+    songInput.addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      const noteEl = document.getElementById("f-song-note");
+      if (!file || !noteEl) return;
+      if (file.size > 4_000_000) {
+        noteEl.textContent = "الملف أكبر من ٤ ميجا. اختار مقطعًا أقصر أو جودة أقل.";
+        return;
+      }
+      noteEl.textContent = "بنرفع…";
+      try {
+        const response = await fetch("/api/audio", {
+          method: "POST",
+          headers: { "x-ghazal-key": state.key, "content-type": file.type || "application/octet-stream" },
+          body: file,
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || !data.ok) {
+          noteEl.textContent = (data && data.message) || "تعذّر رفع الملف.";
+          return;
+        }
+        state.form.musicPath = data.path;
+        state.form.musicName = file.name.slice(0, 60);
+        state.form.musicBytes = data.bytes;
+        noteEl.textContent = `مرفوع: ${state.form.musicName} — ${(data.bytes / 1048576).toFixed(1)} ميجا`;
+      } catch (error) {
+        noteEl.textContent = "الشبكة قطعت. جرّب تاني.";
+      }
+    });
+  }
 
   document.getElementById("f-thumbs").addEventListener("click", (event) => {
     const button = event.target.closest("[data-drop]");
@@ -565,6 +628,9 @@ const resetForm = () => {
     musicKind: "track",
     track: "whisper",
     musicUrl: "",
+    musicPath: "",
+    musicName: "",
+    musicBytes: 0,
   };
   renderStudio();
 };
@@ -613,6 +679,12 @@ const save = async (event) => {
   if (form.musicKind === "link" && !/^https?:\/\/\S+$/i.test(form.musicUrl.trim())) {
     return note("رابط الموسيقى يجب أن يبدأ بـ https://", "bad");
   }
+  if (form.musicKind === "soundcloud" && !/^https?:\/\/(www\.|m\.)?soundcloud\.com\/\S+/i.test(form.musicUrl.trim())) {
+    return note("الصق رابط المقطع من soundcloud.com.", "bad");
+  }
+  if (form.musicKind === "upload" && !form.musicPath) {
+    return note("ارفع ملف الصوت أولًا.", "bad");
+  }
 
   const saveButton = document.getElementById("f-save");
   saveButton.disabled = true;
@@ -636,6 +708,10 @@ const save = async (event) => {
     music:
       form.musicKind === "track"
         ? { kind: "track", track: form.track }
+        : form.musicKind === "upload"
+        ? { kind: "upload", path: form.musicPath, name: form.musicName, bytes: form.musicBytes }
+        : form.musicKind === "soundcloud"
+        ? { kind: "soundcloud", url: form.musicUrl }
         : form.musicKind === "link"
         ? { kind: "link", url: form.musicUrl }
         : null,
@@ -668,6 +744,9 @@ const save = async (event) => {
     musicKind: "track",
     track: "whisper",
     musicUrl: "",
+    musicPath: "",
+    musicName: "",
+    musicBytes: 0,
   };
   renderStudio();
   note(editing ? "حُفظت التعديلات، والرابط كما هو." : "الصفحة جاهزة.", "ok");
@@ -803,9 +882,16 @@ const startEdit = async (page) => {
     mapUrl: page.data.mapUrl || "",
     message: page.data.message || "",
     theme: page.data.theme || "rose",
-    musicKind: page.music && page.music.kind === "link" ? "link" : page.music ? "track" : "none",
+    musicKind: page.music
+      ? ["upload", "soundcloud", "link", "track"].includes(page.music.kind)
+        ? page.music.kind
+        : "track"
+      : "none",
     track: (page.music && page.music.track) || "whisper",
     musicUrl: (page.music && page.music.url) || "",
+    musicPath: (page.music && page.music.path) || "",
+    musicName: (page.music && page.music.name) || "",
+    musicBytes: (page.music && page.music.bytes) || 0,
   };
   const loaded = [];
   for (const slot of page.photos) {

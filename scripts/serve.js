@@ -11,6 +11,7 @@ import pageHandler from "../api/page.js";
 import adminHandler from "../api/admin.js";
 import rsvpHandler from "../api/rsvp.js";
 import cronHandler from "../api/cron.js";
+import audioHandler from "../api/audio.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const port = Number(process.env.PORT || 3000);
@@ -75,13 +76,22 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith("/api/")) {
     const name = url.pathname.slice(5);
-    const handler = name === "page" ? pageHandler : name === "admin" ? adminHandler : name === "rsvp" ? rsvpHandler : name === "cron" ? cronHandler : null;
+    const handler = name === "page" ? pageHandler : name === "admin" ? adminHandler : name === "rsvp" ? rsvpHandler : name === "cron" ? cronHandler : name === "audio" ? audioHandler : null;
     if (!handler) {
       res.status(404).json({ ok: false, error: "no_route" });
       return;
     }
     req.query = Object.fromEntries(url.searchParams.entries());
-    if (req.method === "POST") req.body = await readBody(req);
+    if (req.method === "POST") {
+      const type = String(req.headers["content-type"] || "");
+      if (type.startsWith("audio/") || type === "application/octet-stream") {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        req.body = Buffer.concat(chunks);
+      } else {
+        req.body = await readBody(req);
+      }
+    }
     await handler(req, res);
     return;
   }

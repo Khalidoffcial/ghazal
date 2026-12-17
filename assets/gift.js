@@ -68,6 +68,16 @@ const petalsHtml = (count) => {
   return out;
 };
 
+// ملف المقطع المبني عندنا، من معرّفه في data.js.
+const musicKindFile = (music) => {
+  if (!music) return "";
+  if (music.kind === "track") {
+    const found = TRACK(music.track);
+    return found ? found.file : "";
+  }
+  return "";
+};
+
 const gate = (title, note) =>
   `<div class="lv-gate"><h1>${esc(title)}</h1><p>${esc(note)}</p><a href="/">صفحة غزل</a></div>`;
 
@@ -179,21 +189,43 @@ export const mountGift = (container, payload, options = {}) => {
   const sign = occasion.sign || "من";
   const closing = occasion.closing || "";
 
-  const musicButton =
-    preview
-      ? ""
-      : music && music.kind === "link"
-      ? `<a class="lv-audio" href="${esc(music.url)}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل أغنيتكم</span></a>`
-      : track
-      ? `<button class="lv-audio" type="button" data-playing="false" aria-label="شغّل الموسيقى"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل الموسيقى</span></button>`
+  // ---------------------------------------------------------------- الموسيقى
+  //
+  // مصدران فقط: ملف يرفعه العميل، أو رابط SoundCloud. وأي تعذّر يعود
+  // للمقطع المبني عندنا. (يوتيوب وSpotify أُخرجا بقرار صاحب المنتج.)
+  const kind = music ? music.kind : "none";
+  const FALLBACK = TRACK("whisper") ? TRACK("whisper").file : "";
+  const trackFile = musicKindFile(music);
+  // صفحة SoundCloud تحمل معها مقطعًا من عندنا جاهزًا: لو الرابط تعذّر أو لم
+  // يكن مقطعًا صالحًا، تعزف الصفحة هذا بدل أن تبقى صامتة.
+  const audioSrc =
+    kind === "upload"
+      ? `/api/page?audio=${encodeURIComponent(music.path || "")}`
+      : kind === "soundcloud"
+      ? FALLBACK
+      : trackFile;
+  const card =
+    kind === "soundcloud"
+      ? `<section class="lv-song lv-reveal">
+          <p class="lv-song__label">أغنيتكم على SoundCloud</p>
+          <iframe class="lv-song__sc" title="SoundCloud" width="100%" height="166" scrolling="no" frameborder="no" allow="autoplay"
+            src="https://w.soundcloud.com/player/?url=${encodeURIComponent(music.url || "")}&color=%23e6c79c&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&visual=false&api=1"></iframe>
+        </section>`
       : "";
+
+  const musicButton =
+    preview || kind === "none"
+      ? ""
+      : kind === "link"
+      ? `<a class="lv-audio" href="${esc(music.url || "")}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل أغنيتكم</span></a>`
+      : `<button class="lv-audio" type="button" data-playing="false" aria-label="شغّل الموسيقى"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل الموسيقى</span></button>`;
 
   container.innerHTML = `
     <div class="lv" data-theme="${esc(data.theme || "rose")}" data-layout="${invitation ? "invitation" : "letter"}" data-occasion="${esc(data.occasion || "love")}">
       <div class="lv-progress" aria-hidden="true"><span></span></div>
       <div class="lv-petals" aria-hidden="true">${petalsHtml(calm ? 0 : 14)}</div>
       <div class="lv-motif" aria-hidden="true"></div>
-      ${track ? `<audio src="${esc(track.file)}" loop preload="none"></audio>` : ""}
+      ${audioSrc && !preview ? `<audio src="${esc(audioSrc)}" data-fallback="${esc(FALLBACK)}" loop preload="none"></audio>` : ""}
       <section class="lv-cover">
         <span class="lv-rule" aria-hidden="true"></span>
         <p class="lv-eyebrow">${esc(coverLine)}</p>
@@ -220,6 +252,7 @@ export const mountGift = (container, payload, options = {}) => {
         ${!invitation ? details : ""}
         ${countdown}
         ${gallery}
+        ${card}
         ${rsvpCard}
         <section class="lv-close lv-reveal">
           <span class="lv-rule" aria-hidden="true"></span>
@@ -228,6 +261,7 @@ export const mountGift = (container, payload, options = {}) => {
           <span class="lv-heart" aria-hidden="true"></span>
           <p class="lv-foot">صُنعت على <a href="/">غزل</a></p>
         </section>
+        ${musicButton}
         <div class="lv-scroll-cue" aria-hidden="true"><span></span></div>
       </div>
     </div>`;
@@ -462,13 +496,65 @@ export const mountGift = (container, payload, options = {}) => {
   });
 
   // ---------------------------------------------------------------- الموسيقى
+  const scFrame = container.querySelector(".lv-song__sc");
+  let scWidget = null;
+  let scPlaying = false;
+  let source = scFrame ? "sc" : audio ? "audio" : "none";
+
   const setPlaying = (playing) => {
-    if (!musicButtonEl || !track) return;
+    if (!musicButtonEl) return;
     musicButtonEl.setAttribute("data-playing", playing ? "true" : "false");
     const label = musicButtonEl.querySelector(".lv-audio__label");
     if (label) label.textContent = playing ? "الموسيقى" : "شغّل الموسيقى";
     musicButtonEl.setAttribute("aria-label", playing ? "أوقف الموسيقى" : "شغّل الموسيقى");
   };
+
+  // SoundCloud: مشغّلهم الرسمي هو الذي يعزف، ونحن نأمره فقط. لو تعذّر تحميل
+  // واجهتهم، الزرّ يقف عند حدّه ولا يدّعي أنه شغّل شيئًا.
+  const loadSoundcloud = () =>
+    new Promise((resolve) => {
+      if (window.SC && window.SC.Widget) return resolve(window.SC);
+      const script = document.createElement("script");
+      script.src = "https://w.soundcloud.com/player/api.js";
+      script.async = true;
+      script.onload = () => resolve(window.SC || null);
+      script.onerror = () => resolve(null);
+      document.head.appendChild(script);
+    });
+
+  // الرابط الذي لا يعزف (مقطع محذوف، محجوب، أو ليس مقطعًا) يُكتشف من مدة
+  // المشغّل نفسها، فتعود الصفحة للمقطع المبني عندنا.
+  const useFallback = () => {
+    if (!audio) return;
+    source = "audio";
+    const attempt = audio.play();
+    if (attempt && attempt.catch) attempt.then(() => setPlaying(true)).catch(() => setPlaying(false));
+  };
+
+  const startSoundcloud = async () => {
+    if (!scFrame) return false;
+    if (!scWidget) {
+      const SC = await loadSoundcloud();
+      if (!SC || !SC.Widget) return false;
+      scWidget = SC.Widget(scFrame);
+    }
+    scWidget.play();
+    return true;
+  };
+
+  // ملف العميل: لو تعذّر تشغيله لأي سبب (ملف تالف، صيغة لا يدعمها المتصفح،
+  // شبكة)، تعود الصفحة لمقطع من عندنا بدل أن تبقى صامتة.
+  if (audio) {
+    audio.addEventListener("error", () => {
+      const fallback = audio.getAttribute("data-fallback");
+      if (!fallback) return;
+      if (audio.currentSrc && audio.currentSrc.indexOf(fallback) !== -1) return;
+      audio.src = fallback;
+      audio.load();
+      const attempt = audio.play();
+      if (attempt && attempt.catch) attempt.then(() => setPlaying(true)).catch(() => setPlaying(false));
+    });
+  }
 
   if (preview) {
     body.hidden = false;
@@ -484,11 +570,47 @@ export const mountGift = (container, payload, options = {}) => {
 
   const open = () => {
     cover.classList.add("lv-cover--leaving");
-    if (audio) {
+    // اللمسة نفسها هي الإذن: المتصفح يسمح بالصوت بعد تفاعل الضيف، لا قبله.
+    if (audio && source === "audio") {
       const attempt = audio.play();
       if (attempt && attempt.catch) {
         attempt.then(() => setPlaying(true)).catch(() => setPlaying(false));
       }
+    }
+    if (scFrame) {
+      startSoundcloud().then((started) => {
+        scPlaying = started;
+        setPlaying(started);
+        if (!started) {
+          useFallback();
+          return;
+        }
+        // الرابط قد يحتاج وقتًا ليُفتح. ننتظر حتى يعطي المشغّل موضعًا حقيقيًا،
+        // وبعد نحو ١٢ ثانية بلا موضع نعتبره فاشلًا ونعزف مقطعنا.
+        let tries = 0;
+        const watch = window.setInterval(() => {
+          if (source !== "sc" || !scWidget) {
+            window.clearInterval(watch);
+            return;
+          }
+          tries += 1;
+          try {
+            scWidget.getPosition((position) => {
+              if (position > 0) {
+                window.clearInterval(watch);
+                return;
+              }
+              if (tries >= 3) {
+                window.clearInterval(watch);
+                useFallback();
+              }
+            });
+          } catch (error) {
+            window.clearInterval(watch);
+            useFallback();
+          }
+        }, 4000);
+      });
     }
     window.setTimeout(() => {
       cover.remove();
@@ -502,8 +624,23 @@ export const mountGift = (container, payload, options = {}) => {
 
   if (openButton) openButton.addEventListener("click", open, { once: true });
 
-  if (musicButtonEl && track) {
-    musicButtonEl.addEventListener("click", () => {
+  if (musicButtonEl && (scFrame || audio)) {
+    musicButtonEl.addEventListener("click", async () => {
+      // المصدر قد يتغيّر بعد التحميل (رابط تعذّر → مقطعنا)، فالفحص وقت الضغط
+      // لا وقت التركيب.
+      if (source === "sc") {
+        if (!scPlaying) {
+          const started = await startSoundcloud();
+          scPlaying = started;
+          setPlaying(started);
+          if (!started) useFallback();
+          return;
+        }
+        if (scWidget) scWidget.pause();
+        scPlaying = false;
+        setPlaying(false);
+        return;
+      }
       if (!audio) return;
       if (audio.paused) {
         const attempt = audio.play();
