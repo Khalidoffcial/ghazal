@@ -18,6 +18,7 @@ import {
   storage,
   tokenCandidates,
 } from "./_lib.js";
+import { OCCASION } from "../assets/data.js";
 
 const publicView = (record) => ({
   id: record.id,
@@ -27,6 +28,8 @@ const publicView = (record) => ({
   data: record.data,
   music: record.music || null,
   photos: (record.photos || []).map((slot) => assetUrl(photoPath(record.id, slot, record.photoExt[slot]))),
+  // الصفحة تقول إن كانت تطلب تأكيد حضور، فلا يظهر زرّ دعوة في رسالة حب.
+  rsvp: Boolean(OCCASION(record.data && record.data.occasion).rsvp),
 });
 
 export default async function handler(req, res) {

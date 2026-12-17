@@ -449,9 +449,64 @@ export const writeRecord = async (record) => {
   await storage.put(recordPath(record.id), Buffer.from(JSON.stringify(record), "utf8"), "application/json");
 };
 
+// ---------------------------------------------------------------- الحضور
+//
+// كل تأكيد ملفّه وحده: لا قراءة-ثم-كتابة على ملف واحد، فلا يضيع تأكيد لأن
+// اثنين ضغطوا في اللحظة نفسها. اسم الملف يبدأ بـ y أو n، فعدّ المؤكدين قائمةٌ
+// بلا قراءة أي ملف، وأسماء الضيوف لا تُقرأ إلا في الاستوديو.
+export const RSVP_PREFIX = "rsvp/";
+export const RSVP_MAX = 500;
+export const RSVP_NAME_MAX = 40;
+export const RSVP_NOTE_MAX = 300;
+
+export const rsvpDir = (id) => `${RSVP_PREFIX}${id}/`;
+export const rsvpPath = (id, attending, key) => `${rsvpDir(id)}${attending === "yes" ? "y" : "n"}-${key}.json`;
+
+export const rsvpCounts = async (id) => {
+  const rows = await storage.list(rsvpDir(id));
+  let yes = 0;
+  let no = 0;
+  for (const row of rows) {
+    const name = row.pathname.slice(row.pathname.lastIndexOf("/") + 1);
+    if (name.startsWith("y-")) yes += 1;
+    else if (name.startsWith("n-")) no += 1;
+  }
+  return { yes, no, total: yes + no };
+};
+
+export const writeRsvp = async (id, entry) => {
+  await storage.put(rsvpPath(id, entry.attending, newId(12)), Buffer.from(JSON.stringify(entry), "utf8"), "application/json");
+};
+
+export const readRsvps = async (id) => {
+  const rows = await storage.list(rsvpDir(id));
+  const out = [];
+  for (let index = 0; index < rows.length; index += 20) {
+    const slice = rows.slice(index, index + 20);
+    const batch = await Promise.all(
+      slice.map(async (row) => {
+        try {
+          const file = await storage.get(row.pathname);
+          if (!file) return null;
+          const entry = JSON.parse(file.bytes.toString("utf8"));
+          if (!entry || typeof entry !== "object") return null;
+          return entry;
+        } catch (error) {
+          return null;
+        }
+      })
+    );
+    for (const item of batch) if (item) out.push(item);
+  }
+  return out.sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
+};
+
+// الحذف يشمل التأكيدات: صفحة أُلغيت أو انتهت لا تُبقي أسماء ضيوفها.
 export const purge = async (id) => {
   const rows = await storage.list(`${PREFIX}${id}/`);
-  await storage.remove(rows.map((row) => row.pathname));
+  const guests = await storage.list(rsvpDir(id));
+  const all = [...rows, ...guests].map((row) => row.pathname);
+  if (all.length) await storage.remove(all);
 };
 
 export const isLive = (record) =>

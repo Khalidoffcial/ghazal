@@ -55,7 +55,7 @@ export const TIERS = [
     revisions: 1,
     bullets: [
       "كل ما في «الصفحة»",
-      "موسيقى: ثلاثة مقاطع أصلية أو رابط تختاره",
+      "موسيقى: ثمانية مقاطع أصلية أو رابط تختاره",
       "حتى ٦ صور",
       "اختيار المظهر من تسعة",
       "رسالة حتى ٨٠٠ حرف",
@@ -91,6 +91,8 @@ export const TIER = (id) => TIERS.find((tier) => tier.id === id) || TIERS[0];
 //
 // line: سطر الغلاف، و{to} يُستبدل بالاسم. closing: سطر الخاتمة. sign: كيف يوقّع
 // المُهدي. layout: شكل الصفحة (letter أو invitation). fields: الحقول الإضافية.
+// rsvp: هل تطلب الصفحة من الضيف تأكيد حضوره؟ الدعوات وحدها، لأن الحضور لا معنى
+// له في رسالة حب أو معايدة.
 export const OCCASIONS = [
   {
     id: "love",
@@ -159,6 +161,7 @@ export const OCCASIONS = [
     closing: "وعقبال الفرح",
     sign: "من",
     layout: "invitation",
+    rsvp: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
   },
@@ -169,6 +172,7 @@ export const OCCASIONS = [
     closing: "بارك الله لهما",
     sign: "من",
     layout: "invitation",
+    rsvp: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
   },
@@ -179,6 +183,7 @@ export const OCCASIONS = [
     closing: "مبروك يا حبايب",
     sign: "من",
     layout: "invitation",
+    rsvp: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة، وصور أكثر من غيرها.",
   },
@@ -218,21 +223,22 @@ export const THEME_IDS = THEMES.map((theme) => theme.id);
 
 // ------------------------------------------------------------------ الموسيقى
 //
-// ثلاثة مقاطع صُنعت لهذا المشروع خصيصًا: نغماتها مركّبة برمجيًا (بيانو، وتر
-// ممتد، وجرس) في scripts/make-music.py، فلا عيّنة ولا تسجيل ولا أغنية لأحد
-// فيها. لا حقّ لطرف ثالث ولا سؤال ترخيص.
+// ثمانية مقاطع صُنعت لهذا المشروع خصيصًا: كل نغمة فيها موجة تُحسب في
+// scripts/make-music.py (بيانو، ووتريات، وعود، وناي، وجرس، وإيقاع يد)، فلا
+// عيّنة ولا تسجيل ولا أغنية لأحد فيها. لا حقّ لطرف ثالث ولا سؤال ترخيص،
+// ويجوز للعميل بيع صفحته وعلى الصفحة هذه الموسيقى.
 //
 // البديل: رابط يختاره العميل. الصفحة تعرضه زرًّا يفتحه في تاب جديد، ولا تُشغّل
 // من عند غيرنا شيئًا.
 export const TRACKS = [
-  { id: "whisper", title: "همس", note: "بيانو هادئ", fits: "وردة، كلاسيكي", file: "/music/whisper.mp3", seconds: 64 },
-  { id: "tide", title: "مدّ", note: "وتر ممتد، بطيء", fits: "منتصف الليل، سينمائي", file: "/music/tide.mp3", seconds: 64 },
-  { id: "dawn", title: "فجر", note: "جرس خفيف", fits: "عاجي، زخرفي", file: "/music/dawn.mp3", seconds: 64 },
-  { id: "oud", title: "عود", note: "وتر مقتلع على مقام", fits: "عثماني، زخرفي", file: "/music/oud.mp3", seconds: 64 },
-  { id: "ney", title: "ناي", note: "نفَس طويل وحجاز", fits: "عثماني، فرعوني", file: "/music/ney.mp3", seconds: 64 },
-  { id: "nile", title: "نيل", note: "إيقاع يد ووتر منخفض", fits: "فرعوني، فرح", file: "/music/nile.mp3", seconds: 64 },
-  { id: "cinema", title: "سينما", note: "تسعينات بطيئة ومشهد", fits: "سينمائي، فرح", file: "/music/cinema.mp3", seconds: 64 },
-  { id: "lace", title: "دانتيلا", note: "علبة موسيقى سريعة", fits: "عاجي، عيد ميلاد", file: "/music/lace.mp3", seconds: 64 },
+  { id: "whisper", title: "همس", note: "بيانو على مقام الراست، ووتريات تحته", fits: "وردة، كلاسيكي", file: "/music/whisper.mp3", seconds: 96 },
+  { id: "tide", title: "مدّ", note: "وتريات عريضة وباص عميق، بلا إيقاع", fits: "منتصف الليل، سينمائي", file: "/music/tide.mp3", seconds: 96 },
+  { id: "dawn", title: "فجر", note: "جرس يعزف لحنًا قصيرًا فوق وتر هادئ", fits: "عاجي، زخرفي", file: "/music/dawn.mp3", seconds: 96 },
+  { id: "oud", title: "عود", note: "تقاسيم حجاز، وإيقاع يد في نصفها الثاني", fits: "عثماني، زخرفي", file: "/music/oud.mp3", seconds: 96 },
+  { id: "ney", title: "ناي", note: "لحن طويل على البياتي، ووتر يفتح تحته", fits: "عثماني، فرعوني", file: "/music/ney.mp3", seconds: 96 },
+  { id: "nile", title: "نيل", note: "إيقاع يد ثابت وباص طويل وناي يعبر", fits: "فرعوني، فرح", file: "/music/nile.mp3", seconds: 96 },
+  { id: "cinema", title: "سينما", note: "وتريات عريضة ونبض منخفض وبيانو بطيء", fits: "سينمائي، فرح", file: "/music/cinema.mp3", seconds: 96 },
+  { id: "lace", title: "دانتيلا", note: "علبة موسيقى سريعة، جرسان يتلاحقان", fits: "عاجي، عيد ميلاد", file: "/music/lace.mp3", seconds: 96 },
 ];
 
 export const TRACK = (id) => TRACKS.find((track) => track.id === id) || null;

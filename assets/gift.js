@@ -4,6 +4,10 @@
 // يُستعمل هذا الملف في موضعين: صفحة المثال (بيانات ثابتة من data.js) وصفحة
 // العميل (/p/معرّف، بيانات من /api/page). الشيء المعروض واحد، فلا تنحرف
 // المعاينة عن الحقيقة.
+//
+// الحركة هنا ليست زينة: كل ما يتحرّك يتحرّك بـ transform أو opacity وحده،
+// وحلقة رسم واحدة على التمرير، ومراقب تقاطع واحد. ومن يطلب تقليل الحركة في
+// نظامه يحصل على الصفحة كاملة بلا حركة.
 // ==========================================================================
 
 import { DEMO, OCCASION, TRACK } from "./data.js";
@@ -27,6 +31,19 @@ const arabicDate = (value) => {
     return "";
   }
 };
+
+// أرقام عربية كما يكتبها القارئ العربي، بخانتين.
+const pad = (value) => {
+  const text = String(Math.max(0, Math.floor(value))).padStart(2, "0");
+  try {
+    return text.replace(/[0-9]/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]);
+  } catch (error) {
+    return text;
+  }
+};
+
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // توزيع الصور: أول صورة طويلة بعرض الصفحة، وما بعدها أزواجًا، وإن بقيت واحدة
 // وحدها أخذت العرض كله حتى لا يبقى فراغ في الصف الأخير.
@@ -62,14 +79,19 @@ export const mountGift = (container, payload, options = {}) => {
   const occasion = OCCASION(data.occasion);
   const dateLine = arabicDate(data.eventDate);
   const track = music && music.kind === "track" ? TRACK(music.track) : null;
+  const pageId = String((payload && payload.id) || "");
+  const calm = reducedMotion();
+
+  // تأكيد الحضور للدعوات وحدها، ولا يظهر في المعاينة لأن المعاينة بلا صفحة.
+  const wantsRsvp = Boolean(payload && payload.rsvp) && !preview;
 
   const gallery = photos.length
     ? `<div class="lv-gallery">${photos
         .map(
           (src, index) =>
-            `<figure class="lv-shot ${shotClass(index, photos.length)} lv-reveal" style="transition-delay:${
-              index * 70
-            }ms"><div class="lv-shot__frame"><img src="${esc(src)}" alt="" loading="lazy" decoding="async"></div></figure>`
+            `<figure class="lv-shot ${shotClass(index, photos.length)} lv-reveal"><div class="lv-shot__frame"><img src="${esc(
+              src
+            )}" alt="" loading="lazy" decoding="async" data-photo="${index}"></div></figure>`
         )
         .join("")}</div>`
     : "";
@@ -79,7 +101,7 @@ export const mountGift = (container, payload, options = {}) => {
   const time = data.eventTime || "";
   const mapUrl = data.mapUrl || "";
   const details =
-    venue || time || mapUrl
+    venue || time || mapUrl || dateLine
       ? `<section class="lv-details lv-reveal">
           ${venue ? `<p class="lv-details__venue">${esc(venue)}</p>` : ""}
           <div class="lv-details__row">
@@ -94,6 +116,64 @@ export const mountGift = (container, payload, options = {}) => {
         </section>`
       : "";
 
+  // العدّاد: يظهر فقط إذا كان الموعد في المستقبل. يوم المناسبة نفسه يقول
+  // «النهاردة» بدل أصفار تتحرّك بلا معنى.
+  let countdown = "";
+  if (data.eventDate) {
+    const target = new Date(`${data.eventDate}T20:00:00`);
+    if (!Number.isNaN(target.getTime())) {
+      const left = target.getTime() - Date.now();
+      if (left > 0) {
+        countdown = `<section class="lv-count lv-reveal" data-target="${target.toISOString()}" aria-live="off">
+            <p class="lv-count__label">باقي على الفرح</p>
+            <div class="lv-count__row">
+              <div><b data-unit="d">٠٠</b><span>يوم</span></div>
+              <div><b data-unit="h">٠٠</b><span>ساعة</span></div>
+              <div><b data-unit="m">٠٠</b><span>دقيقة</span></div>
+              <div><b data-unit="s">٠٠</b><span>ثانية</span></div>
+            </div>
+          </section>`;
+      } else if (left > -36 * 3600 * 1000) {
+        countdown = `<section class="lv-count lv-reveal"><p class="lv-count__label">النهاردة ♥</p></section>`;
+      }
+    }
+  }
+
+  const rsvpCard = wantsRsvp
+    ? `<section class="lv-rsvp lv-reveal" id="lv-rsvp">
+        <p class="lv-rsvp__eyebrow">تأكيد الحضور</p>
+        <h2 class="lv-rsvp__q">هتيجي تحتفل معانا؟</h2>
+        <div class="lv-rsvp__choices" role="group" aria-label="هتيجي؟">
+          <button type="button" class="lv-choice" data-attend="yes" aria-pressed="true">جاي ♥</button>
+          <button type="button" class="lv-choice" data-attend="no" aria-pressed="false">مش هقدر</button>
+        </div>
+        <form class="lv-rsvp__form" novalidate>
+          <label class="lv-ask">
+            <span>اسمك</span>
+            <input name="name" type="text" maxlength="40" autocomplete="name" enterkeyhint="next" required>
+          </label>
+          <label class="lv-ask lv-ask--guests">
+            <span>عدد الأشخاص</span>
+            <select name="guests">
+              <option value="1">أنا لوحدي</option>
+              <option value="2">٢</option>
+              <option value="3">٣</option>
+              <option value="4">٤</option>
+              <option value="5">٥</option>
+            </select>
+          </label>
+          <label class="lv-ask">
+            <span>بركة للعروسين <i>(اختياري)</i></span>
+            <textarea name="blessing" rows="2" maxlength="300" placeholder="ربنا يتمم بخير…"></textarea>
+          </label>
+          <input class="lv-hp" name="hp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button class="lv-rsvp__send" type="submit">أكّد الحضور</button>
+          <p class="lv-rsvp__note" role="status"></p>
+        </form>
+        <p class="lv-rsvp__count" data-count hidden></p>
+      </section>`
+    : "";
+
   const invitation = data.layout === "invitation";
   const coverLine = String(occasion.line || "").replace(/\{to\}/g, data.to || "");
   const sign = occasion.sign || "من";
@@ -103,14 +183,15 @@ export const mountGift = (container, payload, options = {}) => {
     preview
       ? ""
       : music && music.kind === "link"
-      ? `<a class="lv-audio" href="${esc(music.url)}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span>شغّل أغنيتكم</a>`
+      ? `<a class="lv-audio" href="${esc(music.url)}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل أغنيتكم</span></a>`
       : track
       ? `<button class="lv-audio" type="button" data-playing="false" aria-label="شغّل الموسيقى"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل الموسيقى</span></button>`
       : "";
 
   container.innerHTML = `
     <div class="lv" data-theme="${esc(data.theme || "rose")}" data-layout="${invitation ? "invitation" : "letter"}" data-occasion="${esc(data.occasion || "love")}">
-      <div class="lv-petals" aria-hidden="true">${petalsHtml(14)}</div>
+      <div class="lv-progress" aria-hidden="true"><span></span></div>
+      <div class="lv-petals" aria-hidden="true">${petalsHtml(calm ? 0 : 14)}</div>
       <div class="lv-motif" aria-hidden="true"></div>
       ${track ? `<audio src="${esc(track.file)}" loop preload="none"></audio>` : ""}
       <section class="lv-cover">
@@ -133,11 +214,13 @@ export const mountGift = (container, payload, options = {}) => {
         ${invitation ? details : ""}
         <article class="lv-letter lv-reveal">
           <span class="lv-letter__mark" aria-hidden="true">”</span>
-          <p class="lv-message"></p>
+          <div class="lv-message"></div>
           <p class="lv-sign">${esc(sign)} <strong>${esc(data.from)}</strong></p>
         </article>
         ${!invitation ? details : ""}
+        ${countdown}
         ${gallery}
+        ${rsvpCard}
         <section class="lv-close lv-reveal">
           <span class="lv-rule" aria-hidden="true"></span>
           ${closing ? `<p class="lv-close__line">${esc(closing)}</p>` : ""}
@@ -145,23 +228,38 @@ export const mountGift = (container, payload, options = {}) => {
           <span class="lv-heart" aria-hidden="true"></span>
           <p class="lv-foot">صُنعت على <a href="/">غزل</a></p>
         </section>
-        ${musicButton}
+        <div class="lv-scroll-cue" aria-hidden="true"><span></span></div>
       </div>
     </div>`;
 
-  // النصّ يُكتب بـ textContent: الرسالة قد تحوي ما يشبه الوسوم، ولا شيء منها
-  // يُفسَّر كـ HTML.
-  container.querySelector(".lv-message").textContent = data.message || "";
+  // الرسالة فقرة فقرة: كل فقرة تظهر وحدها مع التمرير، فيُقرأ النص بإيقاعه لا
+  // دفعة واحدة. النصّ يُكتب بـ textContent، فلا يُفسَّر منه وسم.
+  const messageBox = container.querySelector(".lv-message");
+  const paragraphs = String(data.message || "")
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  paragraphs.forEach((line) => {
+    const node = document.createElement("p");
+    node.className = "lv-para lv-reveal";
+    node.textContent = line;
+    messageBox.appendChild(node);
+  });
 
-  const cover = container.querySelector(".lv-cover");
   const body = container.querySelector(".lv-body");
+  const cover = container.querySelector(".lv-cover");
   const openButton = container.querySelector(".lv-open");
   const audio = container.querySelector("audio");
   const musicButtonEl = container.querySelector(".lv-audio");
+  const bar = container.querySelector(".lv-progress span");
 
+  // ---------------------------------------------------------------- الظهور
   const reveal = () => {
-    const nodes = container.querySelectorAll(".lv-reveal");
-    if (!("IntersectionObserver" in window)) {
+    const nodes = Array.from(container.querySelectorAll(".lv-reveal"));
+    nodes.forEach((node, index) => {
+      if (!node.style.getPropertyValue("--lv-i")) node.style.setProperty("--lv-i", String(index % 6));
+    });
+    if (calm || !("IntersectionObserver" in window)) {
       nodes.forEach((node) => node.setAttribute("data-shown", "true"));
       return;
     }
@@ -174,11 +272,196 @@ export const mountGift = (container, payload, options = {}) => {
           }
         });
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
+      { rootMargin: "0px 0px -10% 0px", threshold: 0.08 }
     );
     nodes.forEach((node) => observer.observe(node));
   };
 
+  // ------------------------------------------------------- التمرير والعمق
+  // حلقة واحدة: شريط تقدّم، وإزاحة خفيفة للصور. لا شيء يُحسب في مستمع التمرير
+  // نفسه، ولا شيء يُقرأ من التنسيق داخل الحلقة.
+  const shots = Array.from(container.querySelectorAll(".lv-shot__frame"));
+  const cue = container.querySelector(".lv-scroll-cue");
+  let queued = false;
+
+  const frame = () => {
+    queued = false;
+    const doc = document.documentElement;
+    const height = doc.scrollHeight - window.innerHeight;
+    const progress = height > 0 ? Math.min(1, Math.max(0, window.scrollY / height)) : 0;
+    if (bar) bar.style.transform = `scaleX(${progress})`;
+    if (cue) cue.setAttribute("data-hidden", progress > 0.02 ? "true" : "false");
+    if (calm) return;
+    const middle = window.innerHeight / 2;
+    shots.forEach((shot) => {
+      const rect = shot.getBoundingClientRect();
+      if (rect.bottom < -80 || rect.top > window.innerHeight + 80) return;
+      const offset = Math.max(-16, Math.min(16, (rect.top + rect.height / 2 - middle) * -0.05));
+      const image = shot.firstElementChild;
+      if (image) image.style.transform = `translate3d(0, ${offset.toFixed(2)}px, 0) scale(1.08)`;
+    });
+  };
+
+  const onScroll = () => {
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(frame);
+  };
+
+  // ---------------------------------------------------------------- العدّاد
+  const counter = container.querySelector(".lv-count[data-target]");
+  let ticker = 0;
+  if (counter) {
+    const target = new Date(counter.getAttribute("data-target")).getTime();
+    const units = {
+      d: counter.querySelector('[data-unit="d"]'),
+      h: counter.querySelector('[data-unit="h"]'),
+      m: counter.querySelector('[data-unit="m"]'),
+      s: counter.querySelector('[data-unit="s"]'),
+    };
+    const tick = () => {
+      const left = Math.max(0, target - Date.now());
+      const total = Math.floor(left / 1000);
+      if (units.d) units.d.textContent = pad(total / 86400);
+      if (units.h) units.h.textContent = pad((total % 86400) / 3600);
+      if (units.m) units.m.textContent = pad((total % 3600) / 60);
+      if (units.s) units.s.textContent = pad(total % 60);
+      if (left <= 0) window.clearInterval(ticker);
+    };
+    tick();
+    ticker = window.setInterval(tick, 1000);
+  }
+
+  // ------------------------------------------------------------- تأكيد الحضور
+  const rsvpSection = container.querySelector("#lv-rsvp");
+  if (rsvpSection && !preview) {
+    const form = rsvpSection.querySelector("form");
+    const note = rsvpSection.querySelector(".lv-rsvp__note");
+    const countLine = rsvpSection.querySelector("[data-count]");
+    const guestsField = rsvpSection.querySelector(".lv-ask--guests");
+    const sendButton = rsvpSection.querySelector(".lv-rsvp__send");
+    let attending = "yes";
+
+    const setCount = (counts) => {
+      if (!counts || !countLine) return;
+      const total = Number(counts.yes || 0);
+      countLine.hidden = total === 0;
+      if (total === 0) return;
+      countLine.textContent =
+        total === 1 ? "شخص واحد أكّد حضوره" : `${pad(total)} أشخاص أكّدوا حضورهم`;
+    };
+
+    fetch(`/api/rsvp?id=${encodeURIComponent(pageId)}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((counts) => setCount(counts))
+      .catch(() => {});
+
+    rsvpSection.querySelectorAll(".lv-choice").forEach((button) => {
+      button.addEventListener("click", () => {
+        attending = button.getAttribute("data-attend") || "yes";
+        rsvpSection.querySelectorAll(".lv-choice").forEach((other) => {
+          other.setAttribute("aria-pressed", other === button ? "true" : "false");
+        });
+        if (guestsField) guestsField.hidden = attending !== "yes";
+        if (sendButton) sendButton.textContent = attending === "yes" ? "أكّد الحضور" : "ابعت الاعتذار";
+      });
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const nameInput = form.querySelector('[name="name"]');
+      const name = String((nameInput && nameInput.value) || "").trim();
+      if (name.length < 2) {
+        note.textContent = "اكتب اسمك الأول على الأقل.";
+        note.setAttribute("data-tone", "warn");
+        if (nameInput) nameInput.focus();
+        return;
+      }
+      sendButton.disabled = true;
+      note.textContent = "بنبعت…";
+      note.removeAttribute("data-tone");
+      try {
+        const response = await fetch("/api/rsvp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id: pageId,
+            name,
+            attending,
+            guests: Number(form.querySelector('[name="guests"]').value) || 1,
+            blessing: String(form.querySelector('[name="blessing"]').value || ""),
+            hp: String(form.querySelector('[name="hp"]').value || ""),
+          }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result || !result.ok) {
+          note.textContent = (result && result.message) || "مقدرناش نسجّل. جرّب تاني.";
+          note.setAttribute("data-tone", "warn");
+          sendButton.disabled = false;
+          return;
+        }
+        setCount(result);
+        rsvpSection.setAttribute("data-done", "true");
+        form.innerHTML = `<p class="lv-rsvp__thanks">${
+          attending === "yes" ? "وصلنا ♥ نستناك." : "وصلنا. هنقولهم إنك مش هتقدر."
+        }</p>`;
+        note.textContent = "";
+      } catch (error) {
+        note.textContent = "الشبكة قطعت. جرّب تاني.";
+        note.setAttribute("data-tone", "warn");
+        sendButton.disabled = false;
+      }
+    });
+  }
+
+  // ----------------------------------------------------------------- الصور
+  const photoNodes = Array.from(container.querySelectorAll("[data-photo]"));
+  let lightbox = null;
+  const closeBox = () => {
+    if (!lightbox) return;
+    lightbox.remove();
+    lightbox = null;
+    document.body.style.overflow = "";
+  };
+  const openBox = (index) => {
+    closeBox();
+    const src = photos[index];
+    if (!src) return;
+    lightbox = document.createElement("div");
+    lightbox.className = "lv-box";
+    lightbox.setAttribute("role", "dialog");
+    lightbox.setAttribute("aria-label", "صورة");
+    lightbox.innerHTML = `<img alt=""><button class="lv-box__close" type="button" aria-label="إغلاق">✕</button>${
+      photos.length > 1
+        ? `<button class="lv-box__nav lv-box__nav--prev" type="button" aria-label="السابقة">‹</button><button class="lv-box__nav lv-box__nav--next" type="button" aria-label="التالية">›</button>`
+        : ""
+    }`;
+    lightbox.querySelector("img").src = src;
+    let current = index;
+    const show = (next) => {
+      current = (next + photos.length) % photos.length;
+      lightbox.querySelector("img").src = photos[current];
+    };
+    lightbox.querySelector(".lv-box__close").addEventListener("click", closeBox);
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) closeBox();
+    });
+    const prev = lightbox.querySelector(".lv-box__nav--prev");
+    const next = lightbox.querySelector(".lv-box__nav--next");
+    if (prev) prev.addEventListener("click", () => show(current - 1));
+    if (next) next.addEventListener("click", () => show(current + 1));
+    document.body.appendChild(lightbox);
+    document.body.style.overflow = "hidden";
+  };
+  photoNodes.forEach((node) => {
+    node.addEventListener("click", () => openBox(Number(node.getAttribute("data-photo")) || 0));
+  });
+  window.addEventListener("keydown", (event) => {
+    if (!lightbox) return;
+    if (event.key === "Escape") closeBox();
+  });
+
+  // ---------------------------------------------------------------- الموسيقى
   const setPlaying = (playing) => {
     if (!musicButtonEl || !track) return;
     musicButtonEl.setAttribute("data-playing", playing ? "true" : "false");
@@ -190,6 +473,8 @@ export const mountGift = (container, payload, options = {}) => {
   if (preview) {
     body.hidden = false;
     reveal();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    frame();
     return;
   }
 
@@ -210,6 +495,8 @@ export const mountGift = (container, payload, options = {}) => {
       body.hidden = false;
       document.body.style.overflow = previousOverflow;
       reveal();
+      window.addEventListener("scroll", onScroll, { passive: true });
+      frame();
     }, 780);
   };
 
@@ -256,7 +543,9 @@ const start = async () => {
       container.innerHTML = gate("لا توجد صفحة بهذا الرابط", "الرابط قد يكون ناقصًا، أو أُغلق بطلب من صاحبه.");
       return;
     }
-    mountGift(container, await response.json());
+    const payload = await response.json();
+    payload.id = match[1];
+    mountGift(container, payload);
   } catch (error) {
     container.innerHTML = gate("تعذّر فتح الصفحة", "تحقّق من الاتصال وحاول مرة أخرى.");
   }

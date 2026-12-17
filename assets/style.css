@@ -455,16 +455,16 @@ a {
 }
 
 .lv-shot:nth-child(odd) {
-  transform: rotate(-1.1deg);
+  --lv-rot: -1.1deg;
 }
 
 .lv-shot:nth-child(even) {
-  transform: rotate(0.9deg);
+  --lv-rot: 0.9deg;
 }
 
 .lv-shot--wide,
 .lv-shot--tall {
-  transform: none;
+  --lv-rot: 0deg;
 }
 
 /* شريط لاصق في الأعلى: التفصيلة التي تجعل الإطار يبدو ورقًا لا مربعًا. */
@@ -614,15 +614,42 @@ a {
 
 /* -------------------------------------------------------------- الظهور */
 
+/* الظهور: يبدأ النصّ منخفضًا قليلًا وضبابيًا، ويستقر مع التمرير. التأخير
+   المتدرّج من --lv-i يجعل الفقرات تتبع بعضها بدل أن تقفز كلها معًا. */
 .lv-reveal {
   opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transform: translate3d(0, 18px, 0) rotate(var(--lv-rot, 0deg));
+  filter: blur(6px);
+  transition: opacity 0.85s ease, transform 0.95s cubic-bezier(0.22, 0.61, 0.36, 1),
+    filter 0.85s ease;
+  transition-delay: calc(var(--lv-i, 0) * 80ms);
+  will-change: opacity, transform;
 }
 
 .lv-reveal[data-shown="true"] {
   opacity: 1;
-  transform: none;
+  transform: translate3d(0, 0, 0) rotate(var(--lv-rot, 0deg));
+  filter: none;
+  will-change: auto;
+}
+
+/* -------------------------------------------------------------- شريط التقدّم */
+
+.lv-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 8;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.lv-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--lv-gold));
+  transform: scaleX(0);
+  transform-origin: right center;
 }
 
 .lv-cover--leaving {
@@ -684,19 +711,338 @@ a {
   text-decoration: none;
 }
 
+/* -------------------------------------------------------------- فقرات الرسالة */
+
+.lv-message {
+  white-space: normal;
+}
+
+.lv-para {
+  margin: 0 0 18px;
+}
+
+.lv-para:last-child {
+  margin-bottom: 0;
+}
+
+/* -------------------------------------------------------------- العدّاد */
+
+.lv-count {
+  position: relative;
+  z-index: 2;
+  max-width: 34rem;
+  margin: 30px auto 0;
+  padding: 22px 18px 20px;
+  border-top: 1px solid var(--lv-line);
+  border-bottom: 1px solid var(--lv-line);
+}
+
+.lv-count__label {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--lv-gold);
+}
+
+.lv-count__row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.lv-count__row b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 7vw, 32px);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--lv-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-count__row span {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--lv-soft);
+}
+
+/* -------------------------------------------------------------- تأكيد الحضور */
+
+.lv-rsvp {
+  position: relative;
+  z-index: 2;
+  max-width: 34rem;
+  margin: 34px auto 0;
+  padding: 26px 20px 24px;
+  border: 1px solid var(--lv-line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.16);
+  text-align: right;
+}
+
+.lv-rsvp__eyebrow {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--lv-gold);
+  text-align: center;
+}
+
+.lv-rsvp__q {
+  margin: 0 0 16px;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5.6vw, 25px);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--lv-ink);
+  text-align: center;
+}
+
+.lv-rsvp__choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.lv-choice {
+  min-height: 46px;
+  border: 1px solid var(--lv-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lv-soft);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.lv-choice[aria-pressed="true"] {
+  background: var(--lv-gold);
+  border-color: var(--lv-gold);
+  color: #241528;
+}
+
+.lv-ask {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.lv-ask > span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--lv-soft);
+}
+
+.lv-ask > span i {
+  font-style: normal;
+  opacity: 0.65;
+}
+
+.lv-rsvp .lv-ask input,
+.lv-rsvp .lv-ask select,
+.lv-rsvp .lv-ask textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid var(--lv-line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--lv-ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.lv-ask textarea {
+  resize: vertical;
+  min-height: 62px;
+}
+
+.lv-ask input:focus,
+.lv-ask select:focus,
+.lv-ask textarea:focus {
+  outline: 2px solid var(--lv-gold);
+  outline-offset: 1px;
+}
+
+.lv-hp {
+  position: absolute !important;
+  right: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lv-rsvp__send {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lv-gold);
+  color: #241528;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lv-rsvp__send:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lv-rsvp__note {
+  margin: 10px 0 0;
+  min-height: 18px;
+  font-size: 12.5px;
+  color: var(--lv-soft);
+  text-align: center;
+}
+
+.lv-rsvp__note[data-tone="warn"] {
+  color: #ffb4a8;
+}
+
+.lv-rsvp__count {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: var(--lv-gold);
+  text-align: center;
+}
+
+.lv-rsvp__thanks {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--lv-gold);
+  text-align: center;
+}
+
+.lv-rsvp[data-done="true"] .lv-rsvp__choices {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* -------------------------------------------------------------- عارض الصور */
+
+.lv-box {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 4, 8, 0.92);
+  animation: lv-box-in 0.28s ease both;
+}
+
+.lv-box img {
+  max-width: 100%;
+  max-height: 86vh;
+  border-radius: 4px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.lv-box__close,
+.lv-box__nav {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lv-box__close {
+  top: 16px;
+  left: 16px;
+}
+
+.lv-box__nav--prev {
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.lv-box__nav--next {
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+@keyframes lv-box-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* -------------------------------------------------------------- دلالة التمرير */
+
+.lv-scroll-cue {
+  position: relative;
+  z-index: 2;
+  width: 22px;
+  height: 34px;
+  margin: 26px auto 0;
+  border: 1px solid var(--lv-line);
+  border-radius: 999px;
+  transition: opacity 0.4s ease;
+}
+
+.lv-scroll-cue[data-hidden="true"] {
+  opacity: 0;
+}
+
+.lv-scroll-cue span {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 3px;
+  height: 8px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--lv-gold);
+  animation: lv-cue 1.9s ease-in-out infinite;
+}
+
+@keyframes lv-cue {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(9px); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lv-petal,
   .lv-heart,
-  .lv-audio__bars span {
+  .lv-audio__bars span,
+  .lv-scroll-cue span,
+  .lv-box {
     animation: none !important;
   }
   .lv-reveal {
     opacity: 1;
-    transform: none;
+    transform: rotate(var(--lv-rot, 0deg));
+    filter: none;
     transition: none;
   }
   .lv-cover--leaving {
     animation: none;
+  }
+  .lv-progress span,
+  .lv-shot__frame img {
+    transition: none;
   }
 }
 
@@ -1553,6 +1899,93 @@ a {
   object-fit: cover;
   border: 1px solid var(--line);
   background: var(--bg);
+}
+
+/* -------------------------------------------------------------- تأكيدات الحضور */
+
+.lv-guests {
+  margin: 12px 0 4px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdfa;
+}
+
+.lv-guests__empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.lv-guests__head {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--body);
+}
+
+.lv-guests__head b {
+  color: var(--brand-ink);
+}
+
+.lv-guests__list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.lv-guest {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f8f2f4;
+  font-size: 13.5px;
+}
+
+.lv-guest[data-attend="no"] {
+  background: #f3f1f2;
+  color: var(--muted);
+}
+
+.lv-guest__name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lv-guest__name i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.lv-guest__state {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.lv-guest[data-attend="no"] .lv-guest__state {
+  color: var(--muted);
+}
+
+.lv-guest__note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--body);
+}
+
+.lv-guest__time {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .lv-item__actions {

@@ -19,6 +19,7 @@ import {
   photoPath,
   probeStorage,
   purge,
+  readRsvps,
   readBody,
   siteUrl,
   storage,
@@ -234,6 +235,28 @@ export default async function handler(req, res) {
       const id = str(body.id, 40);
       if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
       return await save(req, res, origin, id);
+    }
+
+    // تأكيدات الحضور: أسماء الضيوف وبركاتهم، لصاحب الصفحة وحده.
+    if (action === "rsvps") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const entries = await readRsvps(id);
+      const yes = entries.filter((entry) => entry.attending === "yes").length;
+      const no = entries.length - yes;
+      return json(res, 200, {
+        ok: true,
+        id,
+        url: `${origin}/p/${id}`,
+        to: (record.data && record.data.to) || "",
+        from: (record.data && record.data.from) || "",
+        yes,
+        no,
+        total: entries.length,
+        entries,
+      });
     }
 
     if (action === "list") {

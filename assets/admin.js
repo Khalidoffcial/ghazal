@@ -684,6 +684,35 @@ const refresh = async () => {
 
 // ------------------------------------------------------------ القائمة
 
+const stamp = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    return date.toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  } catch (error) {
+    return "";
+  }
+};
+
+const guestsHtml = (data) => {
+  if (!data.entries.length) return `<p class="lv-guests__empty">لا تأكيدات بعد.</p>`;
+  const rows = data.entries
+    .map(
+      (entry) => `<li class="lv-guest" data-attend="${entry.attending === "yes" ? "yes" : "no"}">
+        <span class="lv-guest__name">${esc(entry.name)}${
+        Number(entry.guests) > 1 ? ` <i>+${Number(entry.guests) - 1}</i>` : ""
+      }</span>
+        <span class="lv-guest__state">${entry.attending === "yes" ? "جاي" : "مش هقدر"}</span>
+        ${entry.blessing ? `<p class="lv-guest__note">${esc(entry.blessing)}</p>` : ""}
+        <time class="lv-guest__time">${esc(stamp(entry.at))}</time>
+      </li>`
+    )
+    .join("");
+  return `<p class="lv-guests__head"><b>${data.yes}</b> جاي · <b>${data.no}</b> معتذر · ${data.total} ردّ</p>
+    <ul class="lv-guests__list">${rows}</ul>
+    <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy-guests">انسخ الأسماء</button>`;
+};
+
 const rowHtml = (page) => {
   const live = page.status === "live";
   const occasion = OCCASION(page.data.occasion);
@@ -702,9 +731,19 @@ const rowHtml = (page) => {
       </p>
       <p class="lv-item__msg">${esc(page.data.message)}</p>
       <div class="lv-item__photos" data-photos></div>
+      ${
+        occasion.rsvp
+          ? `<div class="lv-guests" data-guests hidden><p class="lv-guests__empty">بنقرأ التأكيدات…</p></div>`
+          : ""
+      }
       <div class="lv-item__actions">
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy">انسخ الرابط</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
+        ${
+          occasion.rsvp
+            ? '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="guests">تأكيدات الحضور</button>'
+            : ""
+        }
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="edit">تعديل</button>
         ${live ? '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="revoke">ألغِ الرابط</button>' : ""}
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="delete">حذف</button>
@@ -812,6 +851,31 @@ document.addEventListener("click", async (event) => {
   if (act === "message") {
     const done = await copy(`أهلاً، صفحتك جاهزة 🎁\n${page.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`);
     note(done ? "نسخت الرسالة." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "guests") {
+    const box = row.querySelector("[data-guests]");
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    button.textContent = open ? "إخفاء التأكيدات" : "تأكيدات الحضور";
+    if (!open) return;
+    box.innerHTML = '<p class="lv-guests__empty">بنقرأ التأكيدات…</p>';
+    const { ok, data } = await call("rsvps", { id });
+    if (!ok) {
+      box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة التأكيدات.</p>';
+      return;
+    }
+    box.innerHTML = guestsHtml(data);
+    return;
+  }
+  if (act === "copy-guests") {
+    const box = row.querySelector("[data-guests]");
+    const names = Array.from(box ? box.querySelectorAll(".lv-guest__name") : [])
+      .map((node) => node.textContent.trim())
+      .join("\n");
+    const done = await copy(names || "لا أسماء بعد.");
+    note(done ? "نسخت الأسماء." : "تعذّر النسخ.", done ? "ok" : "bad");
     return;
   }
   if (act === "edit") {
