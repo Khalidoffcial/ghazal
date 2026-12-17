@@ -859,6 +859,7 @@ const rowHtml = (page) => {
       <p class="lv-item__msg">${esc(page.data.message)}</p>
       <div class="lv-item__photos" data-photos></div>
       <div class="lv-qr" data-qr hidden></div>
+      <div class="lv-guests" data-guestphotos hidden></div>
       ${
         occasion.rsvp
           ? `<div class="lv-guests" data-guests hidden><p class="lv-guests__empty">بنقرأ التأكيدات…</p></div>`
@@ -876,6 +877,7 @@ const rowHtml = (page) => {
             : ""
         }
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="qr">رمز QR</button>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="guestphotos">صور الضيوف</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
         ${
           occasion.rsvp
@@ -1016,6 +1018,52 @@ document.addEventListener("click", async (event) => {
   if (act === "message") {
     const done = await copy(`أهلاً، صفحتك جاهزة 🎁\n${page.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`);
     note(done ? "نسخت الرسالة." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "guestphotos") {
+    const box = row.querySelector("[data-guestphotos]");
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    button.textContent = open ? "إخفاء صور الضيوف" : "صور الضيوف";
+    if (!open) return;
+    box.innerHTML = '<p class="lv-guests__empty">بنقرأ الصور…</p>';
+    const { ok, data } = await call("guestPhotos", { id });
+    if (!ok) {
+      box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة الصور.</p>';
+      return;
+    }
+    if (!data.pending.length) {
+      box.innerHTML = `<p class="lv-guests__empty">مفيش صور مستنية. المعروض في الصفحة: ${data.approved} صورة من ${data.limit}.</p>`;
+      return;
+    }
+    box.innerHTML = `<p class="lv-guests__head">${data.pending.length} صورة مستنية موافقتك</p><div class="lv-guestphotos">${data.pending
+      .map(
+        (item) => `<figure class="lv-guestphoto" data-key="${esc(item.key)}">
+          <img src="${esc(item.dataUrl)}" alt="">
+          <div class="lv-guestphoto__row">
+            <button class="lv-btn lv-btn--mini" type="button" data-act="approvephoto" data-key="${esc(item.key)}">موافق</button>
+            <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="rejectphoto" data-key="${esc(item.key)}">رفض</button>
+          </div>
+        </figure>`
+      )
+      .join("")}</div>`;
+    return;
+  }
+  if (act === "approvephoto" || act === "rejectphoto") {
+    const box = row.querySelector("[data-guestphotos]");
+    const key = button.getAttribute("data-key");
+    button.disabled = true;
+    const { ok, data } = await call(act === "approvephoto" ? "approvePhoto" : "rejectPhoto", { id, photoKey: key });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر.", "bad");
+      return;
+    }
+    const figure = box ? box.querySelector(`[data-key="${key}"]`) : null;
+    if (figure) figure.remove();
+    note(act === "approvephoto" ? "الصورة ظهرت في الصفحة." : "الصورة اترفضت واتمسحت.", "ok");
+    if (act === "approvephoto") await refresh();
     return;
   }
   if (act === "qr") {

@@ -463,6 +463,15 @@ export const sniffAudio = (buffer) => {
   return "";
 };
 
+// صور الضيوف: تُرفع إلى مجلد الصفحة نفسها (فتُحذف معها)، وتبقى «معلّقة» حتى
+// يوافق صاحبها، ولا يراها أحد قبل الموافقة.
+export const GUEST_MAX = 24;
+export const GUEST_BYTES = 1_200_000;
+export const guestDir = (id) => `${PREFIX}${id}/guest/`;
+export const guestPath = (id, key, ext) => `${guestDir(id)}${key}.${ext}`;
+export const guestMetaPath = (id, key) => `${guestDir(id)}${key}.json`;
+export const guestPublicPath = (id, slot, ext) => `${PREFIX}${id}/${slot}.${ext}`;
+
 export const recordPath = (id) => `${PREFIX}${id}/record.json`;
 export const photoPath = (id, slot, ext) => `${PREFIX}${id}/${slot}.${ext}`;
 export const assetUrl = (pathname) => `/api/page?asset=${encodeURIComponent(pathname)}`;

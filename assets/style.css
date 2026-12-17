@@ -1975,7 +1975,102 @@ a {
   letter-spacing: 0.04em;
 }
 
+/* -------------------------------------------------------------- صور الضيوف */
+
+.lv-album {
+  position: relative;
+  z-index: 2;
+  max-width: 34rem;
+  margin: 30px auto 0;
+  padding: 22px 20px 20px;
+  border: 1px dashed var(--lv-line);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.lv-album__label {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--lv-gold);
+}
+
+.lv-album__q {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 5vw, 22px);
+  color: var(--lv-ink);
+}
+
+.lv-album__pick {
+  display: inline-block;
+  padding: 11px 20px;
+  border: 1px solid var(--lv-gold);
+  border-radius: 999px;
+  color: var(--lv-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lv-album__pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lv-album__note {
+  margin: 10px 0 0;
+  min-height: 18px;
+  font-size: 12.5px;
+  color: var(--lv-gold);
+}
+
+.lv-album__hint {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--lv-soft);
+}
+
+.lv-guestphotos {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.lv-guestphoto {
+  margin: 0;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
+}
+
+.lv-guestphoto img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.lv-guestphoto__row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 /* -------------------------------------------------------------- رمز QR */
+
+.lv-qr[hidden],
+.lv-guests[hidden],
+.lv-song-upload[hidden] {
+  display: none;
+}
 
 .lv-qr {
   margin: 12px 0 4px;

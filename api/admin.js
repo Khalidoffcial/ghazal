@@ -21,6 +21,11 @@ import {
   probeStorage,
   purge,
   readRsvps,
+  guestDir,
+  guestPath,
+  guestMetaPath,
+  guestPublicPath,
+  GUEST_MAX,
   readBody,
   siteUrl,
   storage,
@@ -349,6 +354,77 @@ export default async function handler(req, res) {
       const next = { ...record, expiresAt: new Date(from + add * 86400000).toISOString(), days: add };
       await writeRecord(next);
       return json(res, 200, { ok: true, id, expiresAt: next.expiresAt, days: next.days });
+    }
+
+    // ---------------------------------------------------------- صور الضيوف
+    if (action === "guestPhotos") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const rows = await storage.list(guestDir(id));
+      const metas = rows.filter((row) => row.pathname.endsWith(".json"));
+      const pending = [];
+      for (const row of metas) {
+        try {
+          const file = await storage.get(row.pathname);
+          if (!file) continue;
+          const meta = JSON.parse(file.bytes.toString("utf8"));
+          const image = await storage.get(guestPath(id, meta.key, meta.ext));
+          if (!image) continue;
+          pending.push({
+            key: meta.key,
+            ext: meta.ext,
+            by: meta.by || "",
+            at: meta.at || "",
+            dataUrl: `data:image/${meta.ext === "jpg" ? "jpeg" : meta.ext};base64,${image.bytes.toString("base64")}`,
+          });
+        } catch (error) {
+          /* صورة واحدة تالفة لا تُسقط القائمة */
+        }
+      }
+      return json(res, 200, {
+        ok: true,
+        id,
+        pending,
+        approved: (record.guestPhotos || []).length,
+        limit: GUEST_MAX,
+      });
+    }
+
+    if (action === "approvePhoto" || action === "rejectPhoto") {
+      const id = str(body.id, 40);
+      // اسم الحقل photoKey لا key: «key» محجوز لمفتاح الاستوديو.
+      const key = str(body.photoKey, 24);
+      if (!ID_PATTERN.test(id) || !/^[A-Za-z0-9_-]{8,24}$/.test(key)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const metaFile = await storage.get(guestMetaPath(id, key));
+      if (!metaFile) return json(res, 404, { ok: false, error: "not_found" });
+      const meta = JSON.parse(metaFile.bytes.toString("utf8"));
+
+      if (action === "rejectPhoto") {
+        await storage.remove([guestMetaPath(id, key), guestPath(id, key, meta.ext)]);
+        return json(res, 200, { ok: true, rejected: true });
+      }
+
+      const guestPhotos = record.guestPhotos || [];
+      if (guestPhotos.length >= GUEST_MAX) {
+        return json(res, 429, { ok: false, error: "full", message: "الألبوم وصل حدّه." });
+      }
+      let index = 1;
+      while (guestPhotos.some((item) => item.slot === `g${index}`)) index += 1;
+      const slot = `g${index}`;
+      const image = await storage.get(guestPath(id, key, meta.ext));
+      if (!image) return json(res, 404, { ok: false, error: "not_found" });
+      await storage.put(guestPublicPath(id, slot, meta.ext), image.bytes, `image/${meta.ext === "jpg" ? "jpeg" : meta.ext}`);
+      const next = {
+        ...record,
+        guestPhotos: [...guestPhotos, { slot, ext: meta.ext, by: meta.by || "", at: meta.at || "" }],
+      };
+      await writeRecord(next);
+      await storage.remove([guestMetaPath(id, key), guestPath(id, key, meta.ext)]);
+      return json(res, 200, { ok: true, slot, approved: next.guestPhotos.length });
     }
 
     if (action === "publish") {

@@ -1,0 +1,76 @@
+// صور الضيوف: يرفعها ضيف من صفحة حيّة، بلا حساب وبلا مفتاح.
+//
+// كل صورة تُحفظ معلّقة تحت مجلد الصفحة نفسه، فلا تُحذف وحدها عند التنظيف.
+// ولا تظهر في الصفحة إلا بعد موافقة صاحبها من الاستوديو. الحدود هنا لا في
+// المتصفح وحده: الحجم، والنوع من أول بايتات الملف، وعدد الصور لكل صفحة.
+import {
+  configured,
+  findRecord,
+  guestDir,
+  guestMetaPath,
+  guestPath,
+  GUEST_BYTES,
+  GUEST_MAX,
+  ID_PATTERN,
+  isLive,
+  json,
+  newId,
+  readBody,
+  storage,
+  str,
+} from "./_lib.js";
+
+const decodeImage = (value) => {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
+  if (!match) return null;
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > GUEST_BYTES) return null;
+  const ext = match[1] === "jpeg" ? "jpg" : match[1];
+  return { buffer, ext };
+};
+
+export default async function handler(req, res) {
+  try {
+    if (!configured()) return json(res, 503, { ok: false, error: "storage_off" });
+    if (req.method !== "POST") {
+      res.setHeader("allow", "POST");
+      return json(res, 405, { ok: false, error: "method" });
+    }
+    const body = readBody(req);
+    if (!body) return json(res, 400, { ok: false, error: "bad_body" });
+    if (str(body.hp, 60)) return json(res, 200, { ok: true, quiet: true });
+
+    const id = str(body.id, 40);
+    if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+    const record = await findRecord(id);
+    if (!record) return json(res, 404, { ok: false, error: "not_found" });
+    // المسودة لا تستقبل صورًا: لسه مش منشورة، ومحدش شافها.
+    if (!isLive(record)) return json(res, 410, { ok: false, error: "closed" });
+
+    const image = decodeImage(body.dataUrl);
+    if (!image) {
+      return json(res, 400, { ok: false, error: "photo", message: "الصورة غير مقروءة أو أكبر من ١٫٢ ميجا." });
+    }
+
+    const existing = await storage.list(guestDir(id));
+    const pending = existing.filter((row) => row.pathname.endsWith(".json")).length;
+    const approved = (record.guestPhotos || []).length;
+    if (pending + approved >= GUEST_MAX) {
+      return json(res, 429, { ok: false, error: "full", message: "ألبوم الصفحة وصل حدّه." });
+    }
+
+    const key = newId(12);
+    await storage.put(guestPath(id, key, image.ext), image.buffer, `image/${image.ext === "jpg" ? "jpeg" : image.ext}`);
+    await storage.put(
+      guestMetaPath(id, key),
+      Buffer.from(JSON.stringify({ key, ext: image.ext, by: str(body.name, 40), at: new Date().toISOString() }), "utf8"),
+      "application/json"
+    );
+
+    return json(res, 200, { ok: true, message: "وصلت الصورة. هتظهر بعد ما صاحب الصفحة يوافق." });
+  } catch (error) {
+    const code = (error && error.code) || "failed";
+    console.error("[guest-photo]", code, String((error && error.message) || error));
+    return json(res, 502, { ok: false, error: code === "blob_sdk_missing" ? "storage_off" : "failed" });
+  }
+}

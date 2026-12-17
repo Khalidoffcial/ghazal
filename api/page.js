@@ -32,6 +32,8 @@ const publicView = (record) => ({
   photos: (record.photos || []).map((slot) => assetUrl(photoPath(record.id, slot, record.photoExt[slot]))),
   // الصفحة تقول إن كانت تطلب تأكيد حضور، فلا يظهر زرّ دعوة في رسالة حب.
   rsvp: Boolean(OCCASION(record.data && record.data.occasion).rsvp),
+  // صور وافق صاحب الصفحة عليها فقط. المعلّقة لا تظهر هنا أبدًا.
+  guestPhotos: (record.guestPhotos || []).map((item) => assetUrl(photoPath(record.id, item.slot, item.ext))),
 });
 
 export default async function handler(req, res) {
@@ -80,7 +82,7 @@ export default async function handler(req, res) {
 
     // ---------------------------------------------------------- صورة
     if (query.asset) {
-      const match = /^pages\/([A-Za-z0-9_-]{16,40})\/(p[0-9]{1,2})\.(jpg|png|webp)$/.exec(String(query.asset));
+      const match = /^pages\/([A-Za-z0-9_-]{16,40})\/(p[0-9]{1,2}|g[0-9]{1,2})\.(jpg|png|webp)$/.exec(String(query.asset));
       if (!match) return json(res, 400, { ok: false, error: "bad_asset" });
       const record = await findRecord(match[1]);
       if (!record) return json(res, 404, { ok: false, error: "not_found" });
@@ -89,7 +91,8 @@ export default async function handler(req, res) {
         return json(res, 410, { ok: false, error: "closed" });
       }
       // الصورة يجب أن تكون في سجل هذه الصفحة نفسها، لا أي مسار في المخزن.
-      if (!(record.photos || []).includes(match[2])) return json(res, 404, { ok: false, error: "not_found" });
+      const slots = [...(record.photos || []), ...(record.guestPhotos || []).map((item) => item.slot)];
+      if (!slots.includes(match[2])) return json(res, 404, { ok: false, error: "not_found" });
       const file = await storage.get(query.asset);
       if (!file) return json(res, 404, { ok: false, error: "not_found" });
       const type =

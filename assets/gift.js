@@ -78,6 +78,31 @@ const musicKindFile = (music) => {
   return "";
 };
 
+// تصغير صورة الضيف قبل رفعها: الهاتف ينتج صورًا أكبر من الحدّ، والحدّ على
+// الخادم. هذا لا يغني عن التحقق هناك، لكنه يجعل الرفع ينجح من أول مرة.
+const shrinkImage = (file, { max = 1280, quality = 0.82 } = {}) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      const width = image.naturalWidth || image.width;
+      const height = image.naturalHeight || image.height;
+      const scale = Math.min(1, max / Math.max(width, height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image"));
+    };
+    image.src = url;
+  });
+
 const gate = (title, note) =>
   `<div class="lv-gate"><h1>${esc(title)}</h1><p>${esc(note)}</p><a href="/">صفحة غزل</a></div>`;
 
@@ -95,11 +120,13 @@ export const mountGift = (container, payload, options = {}) => {
   // تأكيد الحضور للدعوات وحدها، ولا يظهر في المعاينة لأن المعاينة بلا صفحة.
   const wantsRsvp = Boolean(payload && payload.rsvp) && !preview;
 
-  const gallery = photos.length
-    ? `<div class="lv-gallery">${photos
+  const guestShots = (payload && payload.guestPhotos) || [];
+  const allPhotos = [...photos, ...guestShots];
+  const gallery = allPhotos.length
+    ? `<div class="lv-gallery">${allPhotos
         .map(
           (src, index) =>
-            `<figure class="lv-shot ${shotClass(index, photos.length)} lv-reveal"><div class="lv-shot__frame"><img src="${esc(
+            `<figure class="lv-shot ${shotClass(index, allPhotos.length)} lv-reveal"><div class="lv-shot__frame"><img src="${esc(
               src
             )}" alt="" loading="lazy" decoding="async" data-photo="${index}"></div></figure>`
         )
@@ -148,6 +175,20 @@ export const mountGift = (container, payload, options = {}) => {
       }
     }
   }
+
+  const albumCard =
+    !preview && pageId
+      ? `<section class="lv-album lv-reveal" id="lv-album">
+          <p class="lv-album__label">ألبوم الصور</p>
+          <p class="lv-album__q">عندك صورة من الفرح؟ ضيفها.</p>
+          <label class="lv-album__pick">
+            <input type="file" accept="image/jpeg,image/png,image/webp" id="lv-album-file">
+            <span>اختار صورة من جهازك</span>
+          </label>
+          <p class="lv-album__note" role="status"></p>
+          <p class="lv-album__hint">الصورة بتظهر بعد ما صاحب الصفحة يوافق عليها.</p>
+        </section>`
+      : "";
 
   const rsvpCard = wantsRsvp
     ? `<section class="lv-rsvp lv-reveal" id="lv-rsvp">
@@ -255,6 +296,7 @@ export const mountGift = (container, payload, options = {}) => {
         ${gallery}
         ${card}
         ${rsvpCard}
+        ${albumCard}
         <section class="lv-close lv-reveal">
           <span class="lv-rule" aria-hidden="true"></span>
           ${closing ? `<p class="lv-close__line">${esc(closing)}</p>` : ""}
@@ -448,6 +490,38 @@ export const mountGift = (container, payload, options = {}) => {
     });
   }
 
+  // ------------------------------------------------------------ صور الضيوف
+  const albumInput = container.querySelector("#lv-album-file");
+  if (albumInput && pageId) {
+    const note = container.querySelector(".lv-album__note");
+    albumInput.addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file || !note) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+        note.textContent = "الصور بس: JPG أو PNG أو WebP.";
+        return;
+      }
+      note.textContent = "بنرفع…";
+      try {
+        const dataUrl = await shrinkImage(file);
+        const response = await fetch("/api/guest-photo", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: pageId, dataUrl }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result || !result.ok) {
+          note.textContent = (result && result.message) || "مقدرناش نرفع. جرّب صورة أصغر.";
+          return;
+        }
+        note.textContent = result.message || "وصلت الصورة.";
+      } catch (error) {
+        note.textContent = "مقدرناش نقرا الصورة. جرّب واحدة تانية.";
+      }
+    });
+  }
+
   // ----------------------------------------------------------------- الصور
   const photoNodes = Array.from(container.querySelectorAll("[data-photo]"));
   let lightbox = null;
@@ -459,21 +533,21 @@ export const mountGift = (container, payload, options = {}) => {
   };
   const openBox = (index) => {
     closeBox();
-    const src = photos[index];
+    const src = allPhotos[index];
     if (!src) return;
     lightbox = document.createElement("div");
     lightbox.className = "lv-box";
     lightbox.setAttribute("role", "dialog");
     lightbox.setAttribute("aria-label", "صورة");
     lightbox.innerHTML = `<img alt=""><button class="lv-box__close" type="button" aria-label="إغلاق">✕</button>${
-      photos.length > 1
+      allPhotos.length > 1
         ? `<button class="lv-box__nav lv-box__nav--prev" type="button" aria-label="السابقة">‹</button><button class="lv-box__nav lv-box__nav--next" type="button" aria-label="التالية">›</button>`
         : ""
     }`;
     lightbox.querySelector("img").src = src;
     let current = index;
     const show = (next) => {
-      current = (next + photos.length) % photos.length;
+      current = (next + allPhotos.length) % allPhotos.length;
       lightbox.querySelector("img").src = photos[current];
     };
     lightbox.querySelector(".lv-box__close").addEventListener("click", closeBox);
