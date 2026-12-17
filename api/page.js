@@ -51,14 +51,6 @@ export default async function handler(req, res) {
         reason: probe.reason,
         auth: probe.auth,
         env: envPresence(),
-        tokens: tokenCandidates().map((candidate) => ({
-          name: candidate.name,
-          length: candidate.length,
-          shape: candidate.shape,
-          family: candidate.family,
-          normalised: candidate.normalised,
-          lead: candidate.lead,
-        })),
         attempts: probe.attempts,
       });
     }

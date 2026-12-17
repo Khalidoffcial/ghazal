@@ -73,15 +73,15 @@ export const keyMatches = (given, expected) => {
 
 // ---------------------------------------------------------------- المصادقة
 
-const TOKEN_NAME = /^(VERCEL_)?BLOB_READ_WRITE_TOKEN(_\d+)?$/i;
+const readEnvRaw = (name) => String(process.env[name] || "").trim();
 
-// لوحة Vercel تعطي التوكن في صورة سطر ملف بيئة: NAME="vercel_blob_rw_...".
-// لصق السطر كله خطأ شائع، والنتيجة توكن سليم في ثوب آخر. يُنظَّف قبل الاستعمال:
-// مسافة زائدة، ثم اسم المتغيّر وعلامة =، ثم زوج أقواس واحد، ثم مسافة مرة أخرى.
+// لا أسماء ثابتة. المخزن قد يُربط ببادئة يختارها صاحب المشروع (HGAZAL مثلًا)،
+// فتُحقن بياناته بأسماء HGAZAL_STORE_ID وHGAZAL_READ_WRITE_TOKEN، ولا وجود
+// للأسماء القياسية أصلًا. لذلك نُعدّد مفاتيح البيئة ونأخذ ما ينتهي بـ STORE_ID
+// أو باسم توكن، ثم نجرّب كل تركيب.
 const normalise = (value) => {
   let out = String(value || "").trim();
   if (!out) return "";
-  // ملف بيئة كامل: خُذ أول سطر فيه اسم متغيّر.
   if (out.includes("\n")) {
     const line = out.split(/\r?\n/).map((row) => row.trim()).find((row) => /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(row));
     if (line) out = line;
@@ -107,7 +107,9 @@ const normalise = (value) => {
   return out.trim();
 };
 
-// شكل النص كما وصل، بلا حرف منه: يخبرنا أيّ لصق حدث.
+const readEnv = (name) => normalise(process.env[name]);
+
+// شكل النص كما وصل، بلا حرف منه.
 const lead = (value) => {
   const raw = String(value || "").trim();
   if (/^export\s+[A-Za-z_][A-Za-z0-9_]*\s*=/i.test(raw)) return "export-assignment";
@@ -121,54 +123,79 @@ const lead = (value) => {
   return "other";
 };
 
-const readEnv = (name) => normalise(process.env[name]);
-const readEnvRaw = (name) => String(process.env[name] || "").trim();
+const familyOf = (value) => {
+  if (/^vercel_blob_rw_/.test(value)) return "vercel_blob_rw";
+  if (/^vercel_blob_ro_/.test(value)) return "vercel_blob_ro";
+  if (/^vercel_blob_/.test(value)) return "vercel_blob";
+  if (/^vercel_/.test(value)) return "vercel";
+  return "other";
+};
 
-// كل توكن موجود، أيًّا كان شكله. الشكل يُبلَّغ عنه ولا يُستخدم حاجزًا: الشكل
-// المتوقّع `vercel_blob_rw_`، وقد يأتي غيره من إصدار مستقبلي أو من وكيل.
-export const tokenCandidates = () =>
-  Object.keys(process.env)
-    .filter((name) => TOKEN_NAME.test(name))
-    .sort((left, right) => left.length - right.length || left.localeCompare(right))
-    .map((name) => {
-      const value = readEnv(name);
-      if (!value) return null;
-      const normalised = value !== readEnvRaw(name);
-      // العائلة من أول كلمات النص وحده، ولا مقطع من السرّ: هل هذا توكن مخزن
-      // أصلًا، أم شيء آخر وُضع في المتغيّر بالخطأ.
-      let family = "other";
-      if (/^vercel_blob_rw_/.test(value)) family = "vercel_blob_rw";
-      else if (/^vercel_blob_ro_/.test(value)) family = "vercel_blob_ro";
-      else if (/^vercel_blob_/.test(value)) family = "vercel_blob";
-      else if (/^vercel_/.test(value)) family = "vercel";
-      return {
-        name,
-        value,
-        length: value.length,
-        shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other",
-        family,
-        normalised,
-        lead: lead(readEnvRaw(name)),
-      };
-    })
-    .filter(Boolean);
+const TOKEN_KEY = /(READ_WRITE_TOKEN|BLOB_TOKEN)$/i;
+const STORE_KEY = /STORE_ID$/i;
+
+// الاسم القياسي أولًا، ثم البقية.
+const orderNames = (names) =>
+  names.sort((left, right) => {
+    const exact = (name) => (name === "BLOB_READ_WRITE_TOKEN" ? 0 : 1);
+    return exact(left) - exact(right) || left.length - right.length || left.localeCompare(right);
+  });
+
+export const tokenCandidates = () => {
+  const names = orderNames(Object.keys(process.env).filter((name) => TOKEN_KEY.test(name)));
+  const out = [];
+  for (const name of names) {
+    const value = readEnv(name);
+    if (!value) continue;
+    const family = familyOf(value);
+    out.push({
+      name,
+      value,
+      length: value.length,
+      shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other",
+      family,
+      normalised: value !== readEnvRaw(name),
+      lead: lead(readEnvRaw(name)),
+    });
+  }
+  return out;
+};
+
+export const storeIdCandidates = () => {
+  const names = orderNames(Object.keys(process.env).filter((name) => STORE_KEY.test(name)));
+  const out = [];
+  for (const name of names) {
+    const value = readEnv(name);
+    if (value) out.push({ name, value, length: value.length });
+  }
+  return out;
+};
 
 export const envPresence = () => ({
-  BLOB_READ_WRITE_TOKEN: Boolean(readEnv("BLOB_READ_WRITE_TOKEN")),
-  BLOB_STORE_ID: Boolean(readEnv("BLOB_STORE_ID")),
-  VERCEL_OIDC_TOKEN: Boolean(readEnv("VERCEL_OIDC_TOKEN")),
+  tokens: tokenCandidates().map((candidate) => ({
+    name: candidate.name,
+    length: candidate.length,
+    family: candidate.family,
+    normalised: candidate.normalised,
+    lead: candidate.lead,
+  })),
+  storeIds: storeIdCandidates().map((candidate) => ({ name: candidate.name, length: candidate.length })),
+  oidcToken: Boolean(readEnvRaw("VERCEL_OIDC_TOKEN")),
 });
 
-// طرق المصادقة بالترتيب: كل توكن، ثم OIDC.
+// طرق المصادقة: التوكن وحده، ثم لكل معرّف مخزن كل توكن معه، ثم OIDC بلا توكن.
 const authModes = () => {
-  const modes = tokenCandidates().map((candidate) => ({
-    label: candidate.name,
-    token: candidate.value,
-    storeId: "",
-  }));
-  const storeId = readEnv("BLOB_STORE_ID");
-  if (storeId || readEnv("VERCEL_OIDC_TOKEN")) {
-    modes.push({ label: "oidc", token: "", storeId });
+  const tokens = tokenCandidates();
+  const ids = storeIdCandidates();
+  const modes = [];
+  for (const token of tokens) {
+    modes.push({ label: token.name, token: token.value, storeId: "" });
+  }
+  for (const id of ids) {
+    for (const token of tokens) {
+      modes.push({ label: `${token.name}+${id.name}`, token: token.value, storeId: id.value });
+    }
+    modes.push({ label: `oidc:${id.name}`, token: "", storeId: id.value });
   }
   return modes;
 };
@@ -180,15 +207,13 @@ const authOptions = (mode) => {
   return options;
 };
 
-// وجود أي طريق مصادقة. لا يعني أنه يعمل؛ أن يعمل يُعرف بـ probeStorage.
-export const configured = () => Boolean(localDir() || authModes().length);
+export const configured = () => Boolean(localDir() || tokenCandidates().length || storeIdCandidates().length);
 export const blobToken = () => {
   const first = tokenCandidates()[0];
   return first ? first.value : "";
 };
 
 let workingLabel = "";
-let workingMode = null;
 
 const knownFirst = () => {
   const modes = authModes();
@@ -209,7 +234,6 @@ const withAuth = async (run) => {
     try {
       const result = await run(authOptions(mode));
       workingLabel = mode.label;
-      workingMode = mode;
       return result;
     } catch (error) {
       last = error;
@@ -360,10 +384,7 @@ export const probeStorage = async () => {
       error = describeError(failure);
     }
     attempts.push({ auth: mode.label, ok, error });
-    if (ok && !workingLabel) {
-      workingLabel = mode.label;
-      workingMode = mode;
-    }
+    if (ok && !workingLabel) workingLabel = mode.label;
   }
   const good = attempts.find((attempt) => attempt.ok);
   return {
