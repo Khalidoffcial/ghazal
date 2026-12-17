@@ -27,7 +27,8 @@ export const MAX_PHOTO_BYTES = 1_500_000;
 export const PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 export const adminKey = () => process.env.GHAZAL_ADMIN_KEY || "";
-export const blobToken = () => process.env.BLOB_READ_WRITE_TOKEN || "";
+// المسافة أو السطر الزائد في لصق التوكن يفسد الترويسة، فيُقصّ قبل الاستعمال.
+export const blobToken = () => String(process.env.BLOB_READ_WRITE_TOKEN || "").trim();
 const localDir = () => process.env.GHAZAL_LOCAL_DIR || "";
 export const configured = () => Boolean(localDir() || blobToken());
 

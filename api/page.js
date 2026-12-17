@@ -43,13 +43,17 @@ export default async function handler(req, res) {
     // فقط نعم أو لا، ليعرف صاحب الموقع أين المشكلة قبل أن يبحث في السجلات.
     if (query.a === "health") {
       let readable = false;
+      let reason = "";
       try {
         const rows = await storage.list("pages/");
         readable = Array.isArray(rows);
       } catch (error) {
-        readable = false;
+        const message = String((error && error.message) || "");
+        if (/401|403|token|auth/i.test(message)) reason = "token";
+        else if (/not found|does not exist|store/i.test(message)) reason = "store";
+        else reason = "unknown";
       }
-      return json(res, 200, { ok: true, storage: readable, mode: storageMode() });
+      return json(res, 200, { ok: true, storage: readable, mode: storageMode(), reason });
     }
 
     // ---------------------------------------------------------- صورة
