@@ -339,6 +339,28 @@ const formHtml = () => `
       </div>
 
       <div class="lv-field">
+        <span>ألبوم صور الضيوف</span>
+        <div class="lv-chips" id="f-album">
+          <button class="lv-chip" type="button" data-album="on" aria-pressed="${state.form.guestAlbum !== false}">مفتوح</button>
+          <button class="lv-chip" type="button" data-album="off" aria-pressed="${state.form.guestAlbum === false}">مقفول</button>
+        </div>
+        <span class="lv-field__count" id="f-album-note">${
+          state.form.guestAlbum === false
+            ? "مفيش ألبوم ولا رفع صور في صفحة الضيف خالص."
+            : "الضيف يرفع صور من الصفحة، وتظهر في الألبوم."
+        }</span>
+      </div>
+
+      <div class="lv-field" id="f-review-wrap" ${state.form.guestAlbum === false ? "hidden" : ""}>
+        <span>راجع الصور قبل ظهورها</span>
+        <div class="lv-chips" id="f-review">
+          <button class="lv-chip" type="button" data-review="off" aria-pressed="${state.form.reviewGuestPhotos !== true}">تظهر على طول</button>
+          <button class="lv-chip" type="button" data-review="on" aria-pressed="${state.form.reviewGuestPhotos === true}">أراجعها الأول</button>
+        </div>
+        <span class="lv-field__count">لو اخترت المراجعة، الصورة تستنى موافقتك. وفي الحالتين تقدر تحذف أي صورة من الاستوديو.</span>
+      </div>
+
+      <div class="lv-field">
         <span>إيميل صاحب الصفحة (للتنبيهات)</span>
         <input dir="ltr" type="email" id="f-notify" placeholder="name@example.com" value="${esc(state.form.notifyEmail || "")}" />
         <span class="lv-field__count">يوصل عليه إشعار لما ضيف يأكّد حضوره أو يرفع صورة. الضيف ما بيوصلوش أي حاجة.</span>
@@ -559,6 +581,20 @@ const wireForm = () => {
     sync();
   });
 
+  document.getElementById("f-album").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-album]");
+    if (!button) return;
+    state.form.guestAlbum = button.getAttribute("data-album") === "on";
+    sync();
+  });
+
+  document.getElementById("f-review").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-review]");
+    if (!button) return;
+    state.form.reviewGuestPhotos = button.getAttribute("data-review") === "on";
+    sync();
+  });
+
   document.getElementById("f-music").addEventListener("click", (event) => {
     const button = event.target.closest("[data-music]");
     if (!button || button.disabled) return;
@@ -662,6 +698,8 @@ const resetForm = () => {
     musicBytes: 0,
     days: 180,
     notifyEmail: "",
+    guestAlbum: true,
+    reviewGuestPhotos: false,
   };
   renderStudio();
 };
@@ -749,6 +787,8 @@ const save = async (event) => {
     tier: form.tier,
     days: Number(form.days) || 180,
     notifyEmail: String(form.notifyEmail || "").trim(),
+    guestAlbum: form.guestAlbum !== false,
+    reviewGuestPhotos: form.reviewGuestPhotos === true,
     data: {
       customer: form.customer,
       from: form.from,
@@ -944,37 +984,76 @@ const renderList = () => {
   });
 };
 
-const renderGuestPhotos = (box, data) => {
+const guestThumb = async (box, id, slot) => {
+  const image = box.querySelector(`[data-guestthumb="${slot}"]`);
+  if (!image) return;
+  try {
+    const response = await fetch(`${API}?a=photo`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: state.key, id, slot }),
+    });
+    if (!response.ok) return;
+    image.src = URL.createObjectURL(await response.blob());
+  } catch (error) {
+    /* صورة واحدة تالفة لا تُسقط القسم */
+  }
+};
+
+const renderGuestPhotos = (box, data, pageId) => {
   if (!box) return;
   if (!data || !data.ok) {
     box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة صور الضيوف.</p>';
     return;
   }
-  const head = `<p class="lv-guests__head">صور الضيوف: ${data.approved} في الصفحة من ${data.limit}${
-    data.pending.length ? ` · ${data.pending.length} بانتظار موافقتك` : ""
-  }</p>`;
-  if (!data.pending.length) {
-    box.innerHTML = `${head}<p class="lv-guests__empty">لا توجد صور بانتظار الموافقة.</p>`;
+  if (data.album === false) {
+    box.innerHTML = '<p class="lv-guests__head">صور الضيوف: الألبوم مقفول في الصفحة دي، ومفيش رفع فيها.</p>';
     return;
   }
-  box.innerHTML = `${head}<div class="lv-guestphotos">${data.pending
+  const head = `<p class="lv-guests__head">صور الضيوف: ${data.approved} في الصفحة من ${data.limit}${
+    data.pending.length ? ` · ${data.pending.length} بانتظار موافقتك` : ""
+  }${data.review ? "" : " · بتظهر على طول"}</p>`;
+
+  const approved = (data.items || [])
+    .map(
+      (item) => `<figure class="lv-guestphoto" data-slot="${esc(item.slot)}">
+        <img alt="" data-guestthumb="${esc(item.slot)}">
+        <div class="lv-guestphoto__row">
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="deletephoto" data-slot="${esc(
+            item.slot
+          )}">احذف من الصفحة</button>
+        </div>
+      </figure>`
+    )
+    .join("");
+
+  const pending = (data.pending || [])
     .map(
       (item) => `<figure class="lv-guestphoto" data-key="${esc(item.key)}">
         <img src="${esc(item.dataUrl)}" alt="">
         <div class="lv-guestphoto__row">
           <button class="lv-btn lv-btn--mini" type="button" data-act="approvephoto" data-key="${esc(item.key)}">موافق</button>
-          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="rejectphoto" data-key="${esc(item.key)}">رفض</button>
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="rejectphoto" data-key="${esc(
+            item.key
+          )}">رفض</button>
         </div>
       </figure>`
     )
-    .join("")}</div>`;
+    .join("");
+
+  const empty = data.review ? "لا توجد صور بانتظار الموافقة." : "لا توجد صور من الضيوف لسه.";
+  box.innerHTML = `${head}${approved ? `<div class="lv-guestphotos">${approved}</div>` : ""}${
+    pending ? `<div class="lv-guestphotos">${pending}</div>` : ""
+  }${!approved && !pending ? `<p class="lv-guests__empty">${empty}</p>` : ""}`;
+
+  (data.items || []).forEach((item) => guestThumb(box, pageId, item.slot));
 };
 
 const loadGuestPhotos = async (page) => {
   const row = document.querySelector(`[data-id="${page.id}"] [data-guestphotos]`);
   if (!row) return;
   const { ok, data } = await call("guestPhotos", { id: page.id });
-  renderGuestPhotos(row, ok ? data : null);
+  renderGuestPhotos(row, ok ? data : null, page.id);
 };
 
 const startEdit = async (page) => {
@@ -1003,6 +1082,8 @@ const startEdit = async (page) => {
     musicName: (page.music && page.music.name) || "",
     musicBytes: (page.music && page.music.bytes) || 0,
     days: page.days || 180,
+    guestAlbum: page.guestAlbum !== false,
+    reviewGuestPhotos: page.reviewGuestPhotos === true,
     notifyEmail: page.notifyEmail || "",
   };
   const loaded = [];
@@ -1075,6 +1156,24 @@ document.addEventListener("click", async (event) => {
     button.disabled = false;
     return;
   }
+  if (act === "deletephoto") {
+    const box = row.querySelector("[data-guestphotos]");
+    const slot = button.getAttribute("data-slot");
+    if (!window.confirm("تحذف الصورة دي من الصفحة؟ مش هترجع تاني.")) return;
+    button.disabled = true;
+    const { ok, data } = await call("deleteGuestPhoto", { id, slot });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر الحذف.", "bad");
+      return;
+    }
+    const figure = box ? box.querySelector(`[data-slot="${slot}"]`) : null;
+    if (figure) figure.remove();
+    note("الصورة اتحذفت من الصفحة.", "ok");
+    await loadGuestPhotos(page);
+    return;
+  }
+
   if (act === "approvephoto" || act === "rejectphoto") {
     const box = row.querySelector("[data-guestphotos]");
     const key = button.getAttribute("data-key");

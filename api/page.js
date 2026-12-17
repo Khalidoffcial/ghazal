@@ -34,6 +34,10 @@ const publicView = (record) => ({
   rsvp: Boolean(OCCASION(record.data && record.data.occasion).rsvp),
   // صور وافق صاحب الصفحة عليها فقط. المعلّقة لا تظهر هنا أبدًا.
   guestPhotos: (record.guestPhotos || []).map((item) => assetUrl(photoPath(record.id, item.slot, item.ext))),
+  // ألبوم الضيوف مفتوح أو مقفول، وهل تُراجع الصور قبل ظهورها. الصفحة القديمة
+  // بلا الحقلين تبقى كما كانت: ألبوم مفتوح، وبمراجعة.
+  guestAlbum: record.guestAlbum !== false,
+  reviewGuestPhotos: record.reviewGuestPhotos !== false,
 });
 
 export default async function handler(req, res) {

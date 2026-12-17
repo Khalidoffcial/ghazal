@@ -4,8 +4,10 @@
 // ولا تظهر في الصفحة إلا بعد موافقة صاحبها من الاستوديو. الحدود هنا لا في
 // المتصفح وحده: الحجم، والنوع من أول بايتات الملف، وعدد الصور لكل صفحة.
 import {
+  assetUrl,
   configured,
   findRecord,
+  guestPublicPath,
   guestDir,
   guestMetaPath,
   guestPath,
@@ -19,6 +21,7 @@ import {
   readBody,
   storage,
   str,
+  writeRecord,
 } from "./_lib.js";
 
 const decodeImage = (value) => {
@@ -47,6 +50,10 @@ export default async function handler(req, res) {
     if (!record) return json(res, 404, { ok: false, error: "not_found" });
     // المسودة لا تستقبل صورًا: لسه مش منشورة، ومحدش شافها.
     if (!isLive(record)) return json(res, 410, { ok: false, error: "closed" });
+    // ألبوم الضيوف اختيار في الصفحة نفسها: مقفول يعني لا واجهة ولا مسار.
+    if (record.guestAlbum === false) {
+      return json(res, 403, { ok: false, error: "album_off", message: "الصفحة دي مالهاش ألبوم صور." });
+    }
 
     const image = decodeImage(body.dataUrl);
     if (!image) {
@@ -58,6 +65,26 @@ export default async function handler(req, res) {
     const approved = (record.guestPhotos || []).length;
     if (pending + approved >= GUEST_MAX) {
       return json(res, 429, { ok: false, error: "full", message: "ألبوم الصفحة وصل حدّه." });
+    }
+
+    // بلا مراجعة: الصورة تدخل الألبوم في اللحظة نفسها، بلا خطوة موافقة.
+    if (record.reviewGuestPhotos === false) {
+      const list = record.guestPhotos || [];
+      let index = 1;
+      while (list.some((item) => item.slot === `g${index}`)) index += 1;
+      const slot = `g${index}`;
+      const by = str(body.name, 40);
+      const at = new Date().toISOString();
+      const type = `image/${image.ext === "jpg" ? "jpeg" : image.ext}`;
+      await storage.put(guestPublicPath(id, slot, image.ext), image.buffer, type);
+      await writeRecord({ ...record, guestPhotos: [...list, { slot, ext: image.ext, by, at }] });
+      await queueNotice(id, { kind: "photo", name: by });
+      return json(res, 200, {
+        ok: true,
+        live: true,
+        src: assetUrl(guestPublicPath(id, slot, image.ext)),
+        message: "وصلت الصورة، وبقت في الألبوم.",
+      });
     }
 
     const key = newId(12);

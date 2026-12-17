@@ -125,6 +125,10 @@ const adminRow = (record, origin) => ({
   data: record.data,
   music: record.music || null,
   photos: record.photos || [],
+  // ألبوم الضيوف: مفتوح افتراضيًا، والمراجعة قبل الظهور مغلقة افتراضيًا.
+  // الصفحات القديمة بلا الحقلين تبقى كما كانت: ألبوم مفتوح ومراجعة مطلوبة.
+  guestAlbum: record.guestAlbum !== false,
+  reviewGuestPhotos: record.reviewGuestPhotos !== false,
 });
 
 const save = async (req, res, origin, existingId) => {
@@ -177,12 +181,30 @@ const save = async (req, res, origin, existingId) => {
 
   // المدة تُقرأ من الطلب وتُقيَّد بالقائمة، فلا يُقبل أجل مخترع.
   const days = DURATION(body.days).days;
+
   const id = existingId || newId();
   const previous = existingId ? await findRecord(id) : null;
   if (existingId && !previous) return json(res, 404, { ok: false, error: "not_found" });
 
+  // ألبوم الضيوف: مفتوح أو مقفول، والمراجعة قبل الظهور. الغياب يعني «زي ما هو»
+  // عند التعديل، و«مفتوح + بلا مراجعة» عند الإنشاء. الصفحة القديمة بلا الحقلين
+  // كانت تطلب الموافقة، فتبقى كذلك.
+  const flag = (value, fallback) => {
+    if (value === undefined || value === null) return fallback;
+    return value === true || value === "true" || value === 1 || value === "1";
+  };
+  const guestAlbum = flag(body.guestAlbum, previous ? previous.guestAlbum !== false : true);
+  const reviewGuestPhotos = flag(body.reviewGuestPhotos, previous ? previous.reviewGuestPhotos !== false : false);
+
   // عند التعديل تُمسح صور الصفحة القديمة أولًا، فالمجموعة الجديدة هي الحقيقة.
-  if (existingId) await purge(id);
+  // صور الضيوف لا تُمسح معها: هي ليست من نموذج التعديل، وضياعها بتعديل الاسم
+  // خطأ. حذفها له زرّه.
+  if (existingId) {
+    const oldSlots = (previous && previous.photos) || [];
+    const oldExt = (previous && previous.photoExt) || {};
+    const oldPaths = oldSlots.map((slot) => photoPath(id, slot, oldExt[slot])).filter(Boolean);
+    if (oldPaths.length) await storage.remove(oldPaths);
+  }
 
   const photoExt = {};
   const slots = [];
@@ -214,6 +236,8 @@ const save = async (req, res, origin, existingId) => {
     music,
     photos: slots,
     photoExt,
+    guestAlbum,
+    reviewGuestPhotos,
   };
   await writeRecord(record);
 
@@ -406,6 +430,9 @@ export default async function handler(req, res) {
         id,
         pending,
         approved: (record.guestPhotos || []).length,
+        items: (record.guestPhotos || []).map((item) => ({ slot: item.slot, by: item.by || "", at: item.at || "" })),
+        album: record.guestAlbum !== false,
+        review: record.reviewGuestPhotos !== false,
         limit: GUEST_MAX,
       });
     }
@@ -474,13 +501,29 @@ export default async function handler(req, res) {
       return json(res, 200, { ok: true, revoked: true, id });
     }
 
+    // حذف صورة ضيف ظاهرة: الحذف هو صمّام الأمان حين تُنشر الصور بلا مراجعة.
+    if (action === "deleteGuestPhoto") {
+      const id = str(body.id, 40);
+      const slot = str(body.slot, 4);
+      if (!ID_PATTERN.test(id) || !/^g[0-9]{1,2}$/.test(slot)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const item = (record.guestPhotos || []).find((row) => row.slot === slot);
+      if (!item) return json(res, 404, { ok: false, error: "not_found" });
+      await storage.remove([guestPublicPath(id, slot, item.ext)]);
+      const next = { ...record, guestPhotos: (record.guestPhotos || []).filter((row) => row.slot !== slot) };
+      await writeRecord(next);
+      return json(res, 200, { ok: true, removed: slot, approved: next.guestPhotos.length });
+    }
+
     if (action === "photo") {
       const id = str(body.id, 40);
       const slot = str(body.slot, 4);
-      if (!ID_PATTERN.test(id) || !/^p[0-9]{1,2}$/.test(slot)) return json(res, 400, { ok: false, error: "bad_request" });
+      if (!ID_PATTERN.test(id) || !/^[pg][0-9]{1,2}$/.test(slot)) return json(res, 400, { ok: false, error: "bad_request" });
       const record = await findRecord(id);
       if (!record) return json(res, 404, { ok: false, error: "not_found" });
-      const ext = (record.photoExt || {})[slot];
+      const guestItem = slot.startsWith("g") ? (record.guestPhotos || []).find((item) => item.slot === slot) : null;
+      const ext = slot.startsWith("g") ? guestItem && guestItem.ext : (record.photoExt || {})[slot];
       if (!ext) return json(res, 404, { ok: false, error: "not_found" });
       const file = await storage.get(photoPath(id, slot, ext));
       if (!file) return json(res, 404, { ok: false, error: "not_found" });

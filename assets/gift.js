@@ -176,8 +176,9 @@ export const mountGift = (container, payload, options = {}) => {
     }
   }
 
-  const albumCard =
-    !preview && pageId
+  // الألبوم اختيار في الصفحة: لو مقفول، مايظهرش أي واجهة رفع للضيف.
+  const albumOpen = !preview && pageId && payload.guestAlbum !== false;
+  const albumCard = albumOpen
       ? `<section class="lv-album lv-reveal" id="lv-album">
           <p class="lv-album__label">ألبوم الصور</p>
           <p class="lv-album__q">عندك صورة من الفرح؟ ضيفها.</p>
@@ -186,7 +187,11 @@ export const mountGift = (container, payload, options = {}) => {
             <span>اختار صورة من جهازك</span>
           </label>
           <p class="lv-album__note" role="status"></p>
-          <p class="lv-album__hint">الصورة بتظهر بعد ما صاحب الصفحة يوافق عليها.</p>
+          <p class="lv-album__hint">${
+            payload.reviewGuestPhotos === false
+              ? "صورتك بتظهر في الألبوم على طول."
+              : "الصورة بتظهر بعد ما صاحب الصفحة يوافق عليها."
+          }</p>
         </section>`
       : "";
 
@@ -516,6 +521,24 @@ export const mountGift = (container, payload, options = {}) => {
           return;
         }
         note.textContent = result.message || "وصلت الصورة.";
+        // صورتك ظهرت خلاص: تُضاف هنا بلا إعادة تحميل.
+        if (result.live && result.src) {
+          allPhotos.push(result.src);
+          let gallery = container.querySelector(".lv-gallery");
+          if (!gallery) {
+            gallery = document.createElement("div");
+            gallery.className = "lv-gallery";
+            const anchor = container.querySelector("#lv-album");
+            if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(gallery, anchor);
+            else container.appendChild(gallery);
+          }
+          const figure = document.createElement("figure");
+          figure.className = "lv-shot lv-shot--wide lv-reveal";
+          figure.innerHTML = `<div class="lv-shot__frame"><img src="${result.src}" alt="" loading="lazy" data-photo="${
+            allPhotos.length - 1
+          }"></div>`;
+          gallery.appendChild(figure);
+        }
       } catch (error) {
         note.textContent = "مقدرناش نقرا الصورة. جرّب واحدة تانية.";
       }
