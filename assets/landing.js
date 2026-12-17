@@ -1,7 +1,7 @@
 // صفحة البيع: الطوابق تُرسم من data.js، وأزرار واتساب تُبنى من الرقم نفسه،
 // والمعاينة داخل إطار الهاتف هي الصفحة الحقيقية لا صورة لها.
 
-import { DEMO, TIERS, WHATSAPP_NUMBER, WHATSAPP_TEXT } from "./data.js";
+import { DEMO, OCCASIONS, THEMES, TIERS, TRACKS, WHATSAPP_NUMBER, WHATSAPP_TEXT } from "./data.js";
 import { mountGift } from "./gift.js";
 
 const waLink = (text) => {
@@ -16,6 +16,34 @@ document.querySelectorAll("[data-wa]").forEach((link) => {
   link.href = base;
   link.hidden = false;
 });
+
+// المناسبات والمظاهر والمقاطع تُرسم من data.js نفسه الذي يبنيه الاستوديو، فلا
+// يمكن أن تعد الصفحة بشيء لا يعرفه المنتج.
+const fill = (id, html) => {
+  const box = document.getElementById(id);
+  if (box) box.innerHTML = html;
+};
+
+fill(
+  "occasions",
+  OCCASIONS.map((item) => `<span class="lv-chip lv-chip--flat">${item.label}</span>`).join("")
+);
+
+fill(
+  "themes",
+  THEMES.map(
+    (theme) => `
+      <span class="lv-sws__item">
+        <i class="lv-sw" data-theme="${theme.id}" aria-hidden="true"></i>
+        <b>${theme.label}</b>
+      </span>`
+  ).join("")
+);
+
+fill(
+  "tracks",
+  TRACKS.map((track) => `<span class="lv-chip lv-chip--flat">${track.title}</span>`).join("")
+);
 
 const tiersBox = document.getElementById("tiers");
 if (tiersBox) {
