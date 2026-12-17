@@ -217,7 +217,7 @@ export const mountGift = (container, payload, options = {}) => {
     preview || kind === "none"
       ? ""
       : kind === "link"
-      ? `<a class="lv-audio" href="${esc(music.url || "")}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل أغنيتكم</span></a>`
+      ? `<a class="lv-audio" href="${esc(music.url || "")}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">افتح الأغنية</span></a>`
       : `<button class="lv-audio" type="button" data-playing="false" aria-label="شغّل الموسيقى"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل الموسيقى</span></button>`;
 
   container.innerHTML = `

@@ -309,7 +309,6 @@ const formHtml = () => `
           <button class="lv-chip" type="button" data-music="none" aria-pressed="${state.form.musicKind === "none"}">بدون</button>
           <button class="lv-chip" type="button" data-music="upload" aria-pressed="${state.form.musicKind === "upload"}">ملف من الموبايل</button>
           <button class="lv-chip" type="button" data-music="soundcloud" aria-pressed="${state.form.musicKind === "soundcloud"}">SoundCloud</button>
-          <button class="lv-chip" type="button" data-music="link" aria-pressed="${state.form.musicKind === "link"}">رابط آخر</button>
           ${TRACKS.map(
             (track) =>
               `<button class="lv-chip" type="button" data-music="${track.id}" aria-pressed="${
