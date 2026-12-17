@@ -877,6 +877,7 @@ const rowHtml = (page) => {
             : ""
         }
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="qr">رمز QR</button>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="card">بطاقة للطباعة</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="guestphotos">صور الضيوف</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
         ${
@@ -1064,6 +1065,14 @@ document.addEventListener("click", async (event) => {
     if (figure) figure.remove();
     note(act === "approvephoto" ? "الصورة ظهرت في الصفحة." : "الصورة اترفضت واتمسحت.", "ok");
     if (act === "approvephoto") await refresh();
+    return;
+  }
+  if (act === "card") {
+    const target = page.status === "draft" && page.previewUrl ? page.previewUrl : page.url;
+    const url = `${target.replace(/\/p\/([A-Za-z0-9_-]{16,40}).*$/, "/p/$1/card")}${
+      page.status === "draft" && page.previewUrl ? `?preview=${page.previewUrl.split("preview=")[1] || ""}` : ""
+    }`;
+    window.open(url, "_blank", "noopener");
     return;
   }
   if (act === "qr") {

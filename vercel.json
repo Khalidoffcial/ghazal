@@ -36,9 +36,22 @@
           "value": "noindex, nofollow, noarchive"
         }
       ]
+    },
+    {
+      "source": "/p/:id/card",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
     }
   ],
   "rewrites": [
+    {
+      "source": "/p/:id/card",
+      "destination": "/card/index.html"
+    },
     {
       "source": "/p/:id",
       "destination": "/p/index.html"

@@ -102,6 +102,10 @@ const server = http.createServer(async (req, res) => {
     await serveFile(res, path.join(root, "index.html"));
     return;
   }
+  if (/^\/p\/[A-Za-z0-9_-]{16,40}\/card\/?$/.test(clean)) {
+    await serveFile(res, path.join(root, "card", "index.html"));
+    return;
+  }
   if (/^\/p\/[A-Za-z0-9_-]{16,40}\/?$/.test(clean)) {
     await serveFile(res, path.join(root, "p", "index.html"));
     return;
