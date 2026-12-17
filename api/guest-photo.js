@@ -15,6 +15,7 @@ import {
   isLive,
   json,
   newId,
+  queueNotice,
   readBody,
   storage,
   str,
@@ -67,6 +68,7 @@ export default async function handler(req, res) {
       "application/json"
     );
 
+    await queueNotice(id, { kind: "photo", name: str(body.name, 40) });
     return json(res, 200, { ok: true, message: "وصلت الصورة. هتظهر بعد ما صاحب الصفحة يوافق." });
   } catch (error) {
     const code = (error && error.code) || "failed";

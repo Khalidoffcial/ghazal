@@ -10,6 +10,7 @@ import {
   isLive,
   json,
   oneOf,
+  queueNotice,
   readBody,
   rsvpCounts,
   RSVP_MAX,
@@ -67,6 +68,7 @@ export default async function handler(req, res) {
     }
 
     await writeRsvp(id, { name, attending, guests, blessing, at: new Date().toISOString() });
+    await queueNotice(id, { kind: "rsvp", name, attending, guests, blessing });
     return json(res, 200, { ok: true, ...(await rsvpCounts(id)) });
   } catch (error) {
     const code = (error && error.code) || "failed";

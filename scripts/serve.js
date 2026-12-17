@@ -13,6 +13,7 @@ import rsvpHandler from "../api/rsvp.js";
 import cronHandler from "../api/cron.js";
 import audioHandler from "../api/audio.js";
 import guestPhotoHandler from "../api/guest-photo.js";
+import notifyHandler from "../api/notify.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const port = Number(process.env.PORT || 3000);
@@ -77,7 +78,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith("/api/")) {
     const name = url.pathname.slice(5);
-    const handler = name === "page" ? pageHandler : name === "admin" ? adminHandler : name === "rsvp" ? rsvpHandler : name === "cron" ? cronHandler : name === "audio" ? audioHandler : name === "guest-photo" ? guestPhotoHandler : null;
+    const handler = name === "page" ? pageHandler : name === "admin" ? adminHandler : name === "rsvp" ? rsvpHandler : name === "cron" ? cronHandler : name === "audio" ? audioHandler : name === "guest-photo" ? guestPhotoHandler : name === "notify" ? notifyHandler : null;
     if (!handler) {
       res.status(404).json({ ok: false, error: "no_route" });
       return;

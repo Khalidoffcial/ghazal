@@ -21,6 +21,7 @@ import {
   probeStorage,
   purge,
   readRsvps,
+  readNotices,
   guestDir,
   guestPath,
   guestMetaPath,
@@ -117,6 +118,7 @@ const adminRow = (record, origin) => ({
   createdAt: record.createdAt,
   expiresAt: record.expiresAt,
   days: record.days || 180,
+  notifyEmail: record.notifyEmail || "",
   status: record.status === "draft" ? "draft" : isLive(record) ? "live" : "revoked",
   previewUrl: record.previewKey ? `${origin}/p/${record.id}?preview=${record.previewKey}` : "",
   tier: record.tier,
@@ -203,6 +205,10 @@ const save = async (req, res, origin, existingId) => {
     // حتى ينشرها. التعديل يحفظ حالة الصفحة كما هي.
     status: previous ? previous.status : "draft",
     previewKey: (previous && previous.previewKey) || newId(12),
+    // بريد صاحب الصفحة: يُتحقق شكله هنا، ويُحفظ معها. لا يُرسل للضيف شيء.
+    notifyEmail: /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(str(body.notifyEmail, 120))
+      ? str(body.notifyEmail, 120)
+      : (previous && previous.notifyEmail) || "",
     tier: tier.id,
     data: cleaned.data,
     music,
@@ -357,6 +363,18 @@ export default async function handler(req, res) {
     }
 
     // ---------------------------------------------------------- صور الضيوف
+    if (action === "notices") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const notices = await readNotices(id);
+      return json(res, 200, {
+        ok: true,
+        pending: notices.length,
+        provider: Boolean(String(process.env.RESEND_API_KEY || process.env.GHAZAL_MAIL_KEY || "").trim()),
+        items: notices.slice(-10).map((item) => ({ kind: item.kind, name: item.name, at: item.at })),
+      });
+    }
+
     if (action === "guestPhotos") {
       const id = str(body.id, 40);
       if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });

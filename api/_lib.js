@@ -472,6 +472,40 @@ export const guestPath = (id, key, ext) => `${guestDir(id)}${key}.${ext}`;
 export const guestMetaPath = (id, key) => `${guestDir(id)}${key}.json`;
 export const guestPublicPath = (id, slot, ext) => `${PREFIX}${id}/${slot}.${ext}`;
 
+// ---------------------------------------------------------------- التنبيهات
+//
+// كل ما يحدث في صفحة (تأكيد حضور، صورة ضيف) يُكتب إشعارًا داخل مجلدها. الإشعار
+// لا يضيع لو البريد مش مضبوط: يبقى في المخزن، ويُرسل حين يُضبط مفتاح المزوّد.
+// ولا يُرسل شيء إلى الضيف أبدًا.
+export const notifyDir = (id) => `${PREFIX}${id}/notify/`;
+
+export const queueNotice = async (id, notice) => {
+  try {
+    await storage.put(
+      `${notifyDir(id)}${newId(10)}.json`,
+      Buffer.from(JSON.stringify({ ...notice, at: new Date().toISOString() }), "utf8"),
+      "application/json"
+    );
+  } catch (error) {
+    /* التنبيه لا يُسقط تأكيد الضيف */
+  }
+};
+
+export const readNotices = async (id) => {
+  const rows = await storage.list(notifyDir(id));
+  const out = [];
+  for (const row of rows) {
+    try {
+      const file = await storage.get(row.pathname);
+      if (!file) continue;
+      out.push({ pathname: row.pathname, ...JSON.parse(file.bytes.toString("utf8")) });
+    } catch (error) {
+      /* إشعار واحد تالف لا يوقف الباقي */
+    }
+  }
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+};
+
 export const recordPath = (id) => `${PREFIX}${id}/record.json`;
 export const photoPath = (id, slot, ext) => `${PREFIX}${id}/${slot}.${ext}`;
 export const assetUrl = (pathname) => `/api/page?asset=${encodeURIComponent(pathname)}`;

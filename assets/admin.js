@@ -337,6 +337,12 @@ const formHtml = () => `
         </select>
         <span class="lv-field__count">بعد المدة تُقفل الصفحة، ويُحذف كل ما فيها: الصور، وأغنية العميل، وتأكيدات الحضور.</span>
       </div>
+
+      <div class="lv-field">
+        <span>إيميل صاحب الصفحة (للتنبيهات)</span>
+        <input dir="ltr" type="email" id="f-notify" placeholder="name@example.com" value="${esc(state.form.notifyEmail || "")}" />
+        <span class="lv-field__count">يوصل عليه إشعار لما ضيف يأكّد حضوره أو يرفع صورة. الضيف ما بيوصلوش أي حاجة.</span>
+      </div>
     </div>
 
     <div class="lv-adm__row">
@@ -513,6 +519,7 @@ const wireForm = () => {
   bind("f-to", "to");
   bind("f-message", "message");
   bind("f-music-url", "musicUrl");
+  bind("f-notify", "notifyEmail");
 
   const daysSelect = document.getElementById("f-days");
   if (daysSelect) {
@@ -652,6 +659,7 @@ const resetForm = () => {
     musicName: "",
     musicBytes: 0,
     days: 180,
+    notifyEmail: "",
   };
   renderStudio();
 };
@@ -738,6 +746,7 @@ const save = async (event) => {
     id: state.editing || undefined,
     tier: form.tier,
     days: Number(form.days) || 180,
+    notifyEmail: String(form.notifyEmail || "").trim(),
     data: {
       customer: form.customer,
       from: form.from,
@@ -793,6 +802,7 @@ const save = async (event) => {
     musicName: "",
     musicBytes: 0,
     days: 180,
+    notifyEmail: "",
   };
   renderStudio();
   note(editing ? "حُفظت التعديلات، والرابط كما هو." : "الصفحة جاهزة.", "ok");
@@ -956,6 +966,7 @@ const startEdit = async (page) => {
     musicName: (page.music && page.music.name) || "",
     musicBytes: (page.music && page.music.bytes) || 0,
     days: page.days || 180,
+    notifyEmail: page.notifyEmail || "",
   };
   const loaded = [];
   for (const slot of page.photos) {
