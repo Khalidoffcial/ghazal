@@ -1855,15 +1855,15 @@ a {
 /* -------------------------------------------------------------- زخرفي */
 
 .lv[data-theme="ornament"] .lv-motif {
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84"><g fill="none" stroke="%23e9d3a3" stroke-width="0.7"><rect x="22" y="22" width="40" height="40"/><rect x="22" y="22" width="40" height="40" transform="rotate(45 42 42)"/><circle cx="42" cy="42" r="3.4"/><path d="M42 0v12M42 72v12M0 42h12M72 42h12"/></g></svg>');
-  background-size: 116px 116px;
-  opacity: 0.09;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84"><g fill="none" stroke="%23e9d3a3" stroke-width="0.95"><rect x="22" y="22" width="40" height="40"/><rect x="22" y="22" width="40" height="40" transform="rotate(45 42 42)"/><circle cx="42" cy="42" r="3.4"/><path d="M42 0v12M42 72v12M0 42h12M72 42h12"/></g></svg>');
+  background-size: 104px 104px;
+  opacity: 0.13;
   animation: lv-breathe 11s ease-in-out infinite;
 }
 
 @keyframes lv-breathe {
-  0%, 100% { opacity: 0.07; }
-  50% { opacity: 0.13; }
+  0%, 100% { opacity: 0.11; }
+  50% { opacity: 0.17; }
 }
 
 .lv[data-theme="ornament"] .lv-petal {
@@ -1960,15 +1960,15 @@ a {
 .lv[data-theme="pharaonic"] .lv-motif::before {
   content: "";
   position: absolute;
-  top: 6vh;
+  top: 5vh;
   left: 50%;
-  width: 236px;
-  height: 80px;
+  width: 300px;
+  height: 90px;
   transform: translateX(-50%);
-  opacity: 0.62;
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 64"><g fill="none" stroke="%23d9a94e" stroke-width="1.3" stroke-linecap="round"><circle cx="95" cy="30" r="11"/><path d="M84 30H52c-8 0-14-5-18-11M106 30h32c8 0 14-5 18-11"/><path d="M54 34c-8 0-14 5-17 10M136 34c8 0 14 5 17 10"/><path d="M30 52h130"/></g></svg>');
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 90"><g fill="%23b8842c"><path d="M150 28C120 12 78 10 22 24c52 5 96 9 128 16z"/><path d="M150 34C122 20 84 20 34 32c48 4 86 7 116 11z" opacity="0.82"/><path d="M150 40c-26-10-58-10-96 0 40 2 70 5 96 7z" opacity="0.66"/><path d="M150 46c-20-7-40-7-62-1 26 1 44 2 62 4z" opacity="0.5"/><path d="M150 28c30-16 72-18 128-4-52 5-96 9-128 16z"/><path d="M150 34c28-14 66-14 116-2-48 4-86 7-116 11z" opacity="0.82"/><path d="M150 40c26-10 58-10 96 0-40 2-70 5-96 7z" opacity="0.66"/><path d="M150 46c20-7 40-7 62-1-26 1-44 2-62 4z" opacity="0.5"/></g><circle cx="150" cy="32" r="15" fill="%23b8842c"/><circle cx="150" cy="32" r="9.5" fill="%23f0e5cd"/><circle cx="150" cy="32" r="4.6" fill="%23b8842c"/><path d="M150 48l-4.4 15h8.8z" fill="%23b8842c" opacity="0.75"/><path d="M50 76h200" stroke="%23b8842c" stroke-width="1.5" opacity="0.45"/></svg>');
   background-size: contain;
   background-repeat: no-repeat;
+  opacity: 0.95;
 }
 
 .lv[data-theme="pharaonic"] .lv-names {
