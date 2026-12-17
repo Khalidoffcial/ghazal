@@ -80,14 +80,45 @@ const TOKEN_NAME = /^(VERCEL_)?BLOB_READ_WRITE_TOKEN(_\d+)?$/i;
 // مسافة زائدة، ثم اسم المتغيّر وعلامة =، ثم زوج أقواس واحد، ثم مسافة مرة أخرى.
 const normalise = (value) => {
   let out = String(value || "").trim();
-  if (/^[A-Z0-9_]+\s*=/.test(out)) out = out.slice(out.indexOf("=") + 1);
-  out = out.trim();
+  if (!out) return "";
+  // ملف بيئة كامل: خُذ أول سطر فيه اسم متغيّر.
+  if (out.includes("\n")) {
+    const line = out.split(/\r?\n/).map((row) => row.trim()).find((row) => /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(row));
+    if (line) out = line;
+  }
+  out = out.replace(/^export\s+/i, "").trim();
+  const assign = /^[A-Za-z_][A-Za-z0-9_]*\s*=/.exec(out);
+  if (assign) out = out.slice(assign[0].length).trim();
+  if (out.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(out);
+      const first = Object.values(parsed).find((item) => typeof item === "string");
+      if (first) out = String(first).trim();
+    } catch (error) {
+      /* ليس JSON، يبقى كما هو */
+    }
+  }
+  out = out.replace(/^Bearer\s+/i, "").trim();
   if (out.length >= 2) {
     const first = out[0];
     const last = out[out.length - 1];
     if ((first === '"' && last === '"') || (first === "'" && last === "'")) out = out.slice(1, -1);
   }
   return out.trim();
+};
+
+// شكل النص كما وصل، بلا حرف منه: يخبرنا أيّ لصق حدث.
+const lead = (value) => {
+  const raw = String(value || "").trim();
+  if (/^export\s+[A-Za-z_][A-Za-z0-9_]*\s*=/i.test(raw)) return "export-assignment";
+  if (/^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(raw)) return "assignment";
+  if (raw.startsWith("{")) return "json";
+  if (/^Bearer\s/i.test(raw)) return "bearer";
+  if (raw.startsWith("vercel_blob_rw_")) return "blob-rw";
+  if (raw.startsWith("vercel_blob_")) return "blob-other";
+  if (raw.startsWith("vercel_")) return "vercel";
+  if (raw.startsWith('"') || raw.startsWith("'")) return "quoted";
+  return "other";
 };
 
 const readEnv = (name) => normalise(process.env[name]);
@@ -117,6 +148,7 @@ export const tokenCandidates = () =>
         shape: family === "vercel_blob_rw" ? "vercel_blob_rw" : "other",
         family,
         normalised,
+        lead: lead(readEnvRaw(name)),
       };
     })
     .filter(Boolean);
