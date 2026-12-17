@@ -29,7 +29,7 @@ import {
   TTL_DAYS,
   writeRecord,
 } from "./_lib.js";
-import { FIELDS, HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASION, OCCASIONS, THEMES, TIER, TRACK } from "../assets/data.js";
+import { DURATION, FIELDS, HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASION, OCCASIONS, THEMES, TIER, TRACK } from "../assets/data.js";
 
 const MAX_PHOTO_BYTES = 1_500_000;
 
@@ -111,6 +111,7 @@ const adminRow = (record, origin) => ({
   url: `${origin}/p/${record.id}`,
   createdAt: record.createdAt,
   expiresAt: record.expiresAt,
+  days: record.days || 180,
   status: isLive(record) ? "live" : "revoked",
   tier: record.tier,
   data: record.data,
@@ -166,6 +167,8 @@ const save = async (req, res, origin, existingId) => {
     music.bytes = file.bytes.length;
   }
 
+  // المدة تُقرأ من الطلب وتُقيَّد بالقائمة، فلا يُقبل أجل مخترع.
+  const days = DURATION(body.days).days;
   const id = existingId || newId();
   const previous = existingId ? await findRecord(id) : null;
   if (existingId && !previous) return json(res, 404, { ok: false, error: "not_found" });
@@ -188,7 +191,8 @@ const save = async (req, res, origin, existingId) => {
     id,
     createdAt: (previous && previous.createdAt) || now,
     updatedAt: now,
-    expiresAt: new Date(Date.now() + TTL_DAYS * 86400000).toISOString(),
+    expiresAt: new Date(Date.now() + days * 86400000).toISOString(),
+    days,
     status: "live",
     tier: tier.id,
     data: cleaned.data,
@@ -323,6 +327,21 @@ export default async function handler(req, res) {
         mode: storageMode(),
         pages: records.slice(0, 200).map((record) => adminRow(record, origin)),
       });
+    }
+
+    // مدّ الأجل: يُحسب من الأبعد بين الآن والأجل الحالي، فلا يخسر صاحبها وقتًا
+    // باقيًا لو مدّد قبل الانتهاء.
+    if (action === "extend") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const add = DURATION(body.days || record.days).days;
+      const current = new Date(record.expiresAt).getTime();
+      const from = Math.max(Date.now(), Number.isFinite(current) ? current : Date.now());
+      const next = { ...record, expiresAt: new Date(from + add * 86400000).toISOString(), days: add };
+      await writeRecord(next);
+      return json(res, 200, { ok: true, id, expiresAt: next.expiresAt, days: next.days });
     }
 
     if (action === "revoke" || action === "delete") {

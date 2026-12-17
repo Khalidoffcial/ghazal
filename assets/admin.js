@@ -10,7 +10,7 @@
 // ==========================================================================
 
 import { drawQr } from "./qr.js";
-import { FIELDS, OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
+import { DURATIONS, FIELDS, OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
 
 const API = "/api/admin";
 
@@ -326,6 +326,17 @@ const formHtml = () => `
         <input dir="ltr" id="f-music-url" placeholder="https://" value="${esc(state.form.musicUrl)}" hidden />
         <span class="lv-field__count" id="f-music-hint" hidden></span>
       </div>
+
+      <div class="lv-field">
+        <span>مدة بقاء الصفحة</span>
+        <select id="f-days">
+          ${DURATIONS.map(
+            (item) =>
+              `<option value="${item.days}" ${Number(state.form.days) === item.days ? "selected" : ""}>${item.label}</option>`
+          ).join("")}
+        </select>
+        <span class="lv-field__count">بعد المدة تُقفل الصفحة، ويُحذف كل ما فيها: الصور، وأغنية العميل، وتأكيدات الحضور.</span>
+      </div>
     </div>
 
     <div class="lv-adm__row">
@@ -503,6 +514,13 @@ const wireForm = () => {
   bind("f-message", "message");
   bind("f-music-url", "musicUrl");
 
+  const daysSelect = document.getElementById("f-days");
+  if (daysSelect) {
+    daysSelect.addEventListener("change", () => {
+      state.form.days = Number(daysSelect.value) || 180;
+    });
+  }
+
   renderExtras();
 
   document.getElementById("f-tier").addEventListener("change", (event) => {
@@ -633,6 +651,7 @@ const resetForm = () => {
     musicPath: "",
     musicName: "",
     musicBytes: 0,
+    days: 180,
   };
   renderStudio();
 };
@@ -692,6 +711,7 @@ const save = async (event) => {
   const payload = {
     id: state.editing || undefined,
     tier: form.tier,
+    days: Number(form.days) || 180,
     data: {
       customer: form.customer,
       from: form.from,
@@ -746,6 +766,7 @@ const save = async (event) => {
     musicPath: "",
     musicName: "",
     musicBytes: 0,
+    days: 180,
   };
   renderStudio();
   note(editing ? "حُفظت التعديلات، والرابط كما هو." : "الصفحة جاهزة.", "ok");
@@ -804,7 +825,7 @@ const rowHtml = (page) => {
       </div>
       <p class="lv-item__meta">
         ${page.data.customer ? `الطالب: ${esc(page.data.customer)} · ` : ""}
-        ${esc(arabicDate(page.createdAt))} · ${page.photos.length} صور
+        ${esc(arabicDate(page.createdAt))} · تنتهي ${esc(arabicDate(page.expiresAt))} · ${page.photos.length} صور
         ${page.music ? (page.music.kind === "link" ? " · موسيقى: رابط" : " · موسيقى") : ""}
       </p>
       <p class="lv-item__msg">${esc(page.data.message)}</p>
@@ -826,6 +847,7 @@ const rowHtml = (page) => {
         }
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="edit">تعديل</button>
         ${live ? '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="revoke">ألغِ الرابط</button>' : ""}
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="extend">مدّد الأجل</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="delete">حذف</button>
       </div>
     </article>`;
@@ -893,6 +915,7 @@ const startEdit = async (page) => {
     musicPath: (page.music && page.music.path) || "",
     musicName: (page.music && page.music.name) || "",
     musicBytes: (page.music && page.music.bytes) || 0,
+    days: page.days || 180,
   };
   const loaded = [];
   for (const slot of page.photos) {
@@ -1011,6 +1034,18 @@ document.addEventListener("click", async (event) => {
       return;
     }
     note("أُلغي الرابط وحُذفت صوره.", "ok");
+    await refresh();
+    return;
+  }
+  if (act === "extend") {
+    button.disabled = true;
+    const { ok, data } = await call("extend", { id, days: page.days || 180 });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر مدّ الأجل.", "bad");
+      return;
+    }
+    note(`صارت تنتهي في ${arabicDate(data.expiresAt)}.`, "ok");
     await refresh();
     return;
   }
