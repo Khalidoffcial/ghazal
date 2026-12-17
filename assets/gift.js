@@ -496,8 +496,8 @@ export const mountGift = (container, payload, options = {}) => {
     const note = container.querySelector(".lv-album__note");
     albumInput.addEventListener("change", async (event) => {
       const file = event.target.files && event.target.files[0];
-      event.target.value = "";
       if (!file || !note) return;
+      event.target.value = "";
       if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
         note.textContent = "الصور بس: JPG أو PNG أو WebP.";
         return;

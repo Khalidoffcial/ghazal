@@ -577,8 +577,8 @@ const wireForm = () => {
   if (songInput) {
     songInput.addEventListener("change", async (event) => {
       const file = event.target.files && event.target.files[0];
-      event.target.value = "";
       const noteEl = document.getElementById("f-song-note");
+      event.target.value = "";
       if (!file || !noteEl) return;
       if (file.size > 4_000_000) {
         noteEl.textContent = "الملف أكبر من ٤ ميجا. اختار مقطعًا أقصر أو جودة أقل.";
@@ -614,9 +614,11 @@ const wireForm = () => {
   });
 
   document.getElementById("f-file").addEventListener("change", async (event) => {
-    const files = event.target.files;
+    // نسخة من القائمة قبل تفريغ الحقل: تفريغ value يفرّغ FileList نفسها في
+    // المتصفح، فتضيع الصور قبل قراءتها. ده كان سبب إن الرفع ما كانش بيعمل حاجة.
+    const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (!files || !files.length) return;
+    if (!files.length) return;
     const current = tier();
     const room = current.photos - state.photos.length;
     if (room <= 0) {
@@ -869,7 +871,7 @@ const rowHtml = (page) => {
       <p class="lv-item__msg">${esc(page.data.message)}</p>
       <div class="lv-item__photos" data-photos></div>
       <div class="lv-qr" data-qr hidden></div>
-      <div class="lv-guests" data-guestphotos hidden></div>
+      <div class="lv-guests" data-guestphotos><p class="lv-guests__empty">بنقرأ صور الضيوف…</p></div>
       ${
         occasion.rsvp
           ? `<div class="lv-guests" data-guests hidden><p class="lv-guests__empty">بنقرأ التأكيدات…</p></div>`
@@ -937,7 +939,42 @@ const renderList = () => {
   state.pages.forEach((page) => {
     const row = list.querySelector(`[data-id="${page.id}"] [data-photos]`);
     if (row && page.photos.length) loadThumbs(page, row);
+    // قسم صور الضيوف ظاهر دائمًا: وجوده أو غيابه مايكونش لغزًا.
+    loadGuestPhotos(page);
   });
+};
+
+const renderGuestPhotos = (box, data) => {
+  if (!box) return;
+  if (!data || !data.ok) {
+    box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة صور الضيوف.</p>';
+    return;
+  }
+  const head = `<p class="lv-guests__head">صور الضيوف: ${data.approved} في الصفحة من ${data.limit}${
+    data.pending.length ? ` · ${data.pending.length} بانتظار موافقتك` : ""
+  }</p>`;
+  if (!data.pending.length) {
+    box.innerHTML = `${head}<p class="lv-guests__empty">لا توجد صور بانتظار الموافقة.</p>`;
+    return;
+  }
+  box.innerHTML = `${head}<div class="lv-guestphotos">${data.pending
+    .map(
+      (item) => `<figure class="lv-guestphoto" data-key="${esc(item.key)}">
+        <img src="${esc(item.dataUrl)}" alt="">
+        <div class="lv-guestphoto__row">
+          <button class="lv-btn lv-btn--mini" type="button" data-act="approvephoto" data-key="${esc(item.key)}">موافق</button>
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="rejectphoto" data-key="${esc(item.key)}">رفض</button>
+        </div>
+      </figure>`
+    )
+    .join("")}</div>`;
+};
+
+const loadGuestPhotos = async (page) => {
+  const row = document.querySelector(`[data-id="${page.id}"] [data-guestphotos]`);
+  if (!row) return;
+  const { ok, data } = await call("guestPhotos", { id: page.id });
+  renderGuestPhotos(row, ok ? data : null);
 };
 
 const startEdit = async (page) => {
@@ -1033,33 +1070,9 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (act === "guestphotos") {
-    const box = row.querySelector("[data-guestphotos]");
-    if (!box) return;
-    const open = box.hidden;
-    box.hidden = !open;
-    button.textContent = open ? "إخفاء صور الضيوف" : "صور الضيوف";
-    if (!open) return;
-    box.innerHTML = '<p class="lv-guests__empty">بنقرأ الصور…</p>';
-    const { ok, data } = await call("guestPhotos", { id });
-    if (!ok) {
-      box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة الصور.</p>';
-      return;
-    }
-    if (!data.pending.length) {
-      box.innerHTML = `<p class="lv-guests__empty">مفيش صور مستنية. المعروض في الصفحة: ${data.approved} صورة من ${data.limit}.</p>`;
-      return;
-    }
-    box.innerHTML = `<p class="lv-guests__head">${data.pending.length} صورة مستنية موافقتك</p><div class="lv-guestphotos">${data.pending
-      .map(
-        (item) => `<figure class="lv-guestphoto" data-key="${esc(item.key)}">
-          <img src="${esc(item.dataUrl)}" alt="">
-          <div class="lv-guestphoto__row">
-            <button class="lv-btn lv-btn--mini" type="button" data-act="approvephoto" data-key="${esc(item.key)}">موافق</button>
-            <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="rejectphoto" data-key="${esc(item.key)}">رفض</button>
-          </div>
-        </figure>`
-      )
-      .join("")}</div>`;
+    button.disabled = true;
+    await loadGuestPhotos(page);
+    button.disabled = false;
     return;
   }
   if (act === "approvephoto" || act === "rejectphoto") {
@@ -1074,6 +1087,7 @@ document.addEventListener("click", async (event) => {
     }
     const figure = box ? box.querySelector(`[data-key="${key}"]`) : null;
     if (figure) figure.remove();
+    if (box && !box.querySelectorAll(".lv-guestphoto").length) await loadGuestPhotos(page);
     note(act === "approvephoto" ? "الصورة ظهرت في الصفحة." : "الصورة اترفضت واتمسحت.", "ok");
     if (act === "approvephoto") await refresh();
     return;
