@@ -1,0 +1,273 @@
+// مسار الاستوديو: إنشاء صفحة، تعديلها، عرضها، إلغاؤها، وحذفها.
+//
+// المفتاح: GHAZAL_ADMIN_KEY وحده. ليس مفتاح المتجر، ولا أي مفتاح آخر في أي
+// مشروع آخر. بلا المتغيّر يردّ كل شيء بـ love_off، والصفحة تقول إنها غير مفعّلة.
+//
+// لا شيء هنا يرسل رسالة إلى أحد: يُنشئ رابطًا ويعيده، والإرسال على واتساب من
+// صاحب الموقع نفسه.
+import {
+  adminKey,
+  configured,
+  findRecord,
+  ID_PATTERN,
+  isLive,
+  json,
+  keyMatches,
+  newId,
+  oneOf,
+  PHOTO_TYPES,
+  photoPath,
+  purge,
+  readBody,
+  siteUrl,
+  storage,
+  storageMode,
+  str,
+  TTL_DAYS,
+  writeRecord,
+} from "./_lib.js";
+import { HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASIONS, THEMES, TIER, TRACK } from "../assets/data.js";
+
+const MAX_PHOTO_BYTES = 1_500_000;
+
+const decodePhoto = (value) => {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
+  if (!match) return null;
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > MAX_PHOTO_BYTES) return null;
+  return { buffer, contentType: `image/${match[1]}`, ext: match[1] === "jpeg" ? "jpg" : match[1] };
+};
+
+const cleanMusic = (raw, tier) => {
+  if (!tier.music || !raw || typeof raw !== "object") return null;
+  if (raw.kind === "track") {
+    const track = TRACK(str(raw.track, 20));
+    return track ? { kind: "track", track: track.id } : null;
+  }
+  if (raw.kind === "link") {
+    const url = str(raw.url, 500);
+    return /^https?:\/\/[^\s]+$/i.test(url) ? { kind: "link", url } : null;
+  }
+  return null;
+};
+
+const cleanData = (raw, tier) => {
+  const data = raw && typeof raw === "object" ? raw : {};
+  const from = str(data.from, 40);
+  const to = str(data.to, 40);
+  const message = str(data.message, HARD_MAX_MESSAGE);
+  if (!from || !to) return { error: "names" };
+  if (message.length < 10) return { error: "message" };
+  if (message.length > tier.messageMax) return { error: "message_long" };
+  return {
+    data: {
+      customer: str(data.customer, 60),
+      from,
+      to,
+      occasion: oneOf(data.occasion, OCCASIONS.map((item) => item.id), "love"),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || "")) ? String(data.date) : "",
+      message,
+      theme: tier.themes < THEMES.length ? "rose" : oneOf(data.theme, THEMES.map((item) => item.id), "rose"),
+    },
+  };
+};
+
+const adminRow = (record, origin) => ({
+  id: record.id,
+  url: `${origin}/p/${record.id}`,
+  createdAt: record.createdAt,
+  expiresAt: record.expiresAt,
+  status: isLive(record) ? "live" : "revoked",
+  tier: record.tier,
+  data: record.data,
+  music: record.music || null,
+  photos: record.photos || [],
+});
+
+const save = async (req, res, origin, existingId) => {
+  const body = readBody(req);
+  if (!body) return json(res, 400, { ok: false, error: "bad_body" });
+
+  const tier = TIER(str(body.tier, 20));
+  const cleaned = cleanData(body.data, tier);
+  if (cleaned.error === "names") return json(res, 400, { ok: false, error: "names", message: "الاسمان مطلوبان." });
+  if (cleaned.error === "message") return json(res, 400, { ok: false, error: "message", message: "الرسالة قصيرة جدًا." });
+  if (cleaned.error === "message_long") {
+    return json(res, 400, {
+      ok: false,
+      error: "message_long",
+      message: `الرسالة أطول من حدّ طابق «${tier.name}» (${tier.messageMax} حرفًا).`,
+    });
+  }
+
+  const rawPhotos = Array.isArray(body.photos) ? body.photos : [];
+  if (rawPhotos.length > tier.photos || rawPhotos.length > HARD_MAX_PHOTOS) {
+    return json(res, 400, { ok: false, error: "photos", message: `طابق «${tier.name}» يقبل ${tier.photos} صور.` });
+  }
+  const uploads = [];
+  for (const item of rawPhotos) {
+    const decoded = decodePhoto(item && item.dataUrl);
+    if (!decoded) {
+      return json(res, 400, { ok: false, error: "bad_photo", message: "صورة غير مقروءة أو أكبر من الحدّ." });
+    }
+    uploads.push(decoded);
+  }
+
+  const music = cleanMusic(body.music, tier);
+  if (body.music && body.music.kind === "link" && !music) {
+    return json(res, 400, { ok: false, error: "music", message: "رابط الموسيقى يجب أن يبدأ بـ https://" });
+  }
+
+  const id = existingId || newId();
+  const previous = existingId ? await findRecord(id) : null;
+  if (existingId && !previous) return json(res, 404, { ok: false, error: "not_found" });
+
+  // عند التعديل تُمسح صور الصفحة القديمة أولًا، فالمجموعة الجديدة هي الحقيقة.
+  if (existingId) await purge(id);
+
+  const photoExt = {};
+  const slots = [];
+  for (let index = 0; index < uploads.length; index += 1) {
+    const slot = `p${index + 1}`;
+    await storage.put(photoPath(id, slot, uploads[index].ext), uploads[index].buffer, uploads[index].contentType);
+    slots.push(slot);
+    photoExt[slot] = uploads[index].ext;
+  }
+
+  const now = new Date().toISOString();
+  const record = {
+    v: 1,
+    id,
+    createdAt: (previous && previous.createdAt) || now,
+    updatedAt: now,
+    expiresAt: new Date(Date.now() + TTL_DAYS * 86400000).toISOString(),
+    status: "live",
+    tier: tier.id,
+    data: cleaned.data,
+    music,
+    photos: slots,
+    photoExt,
+  };
+  await writeRecord(record);
+
+  return json(res, 200, {
+    ok: true,
+    id,
+    url: `${origin}/p/${id}`,
+    expiresAt: record.expiresAt,
+    tier: tier.id,
+  });
+};
+
+export default async function handler(req, res) {
+  try {
+    if (req.method === "GET") {
+      if ((req.query || {}).a === "state") {
+        return json(res, 200, {
+          ok: true,
+          admin: Boolean(adminKey()),
+          storage: configured(),
+          mode: storageMode(),
+        });
+      }
+      return json(res, 400, { ok: false, error: "unknown_action" });
+    }
+
+    if (req.method !== "POST") {
+      res.setHeader("allow", "GET, POST");
+      return json(res, 405, { ok: false, error: "method" });
+    }
+
+    if (!adminKey()) {
+      return json(res, 503, {
+        ok: false,
+        error: "love_off",
+        message: "الاستوديو غير مفعّل: أضف GHAZAL_ADMIN_KEY في بيئة الخادم ثم أعد النشر.",
+      });
+    }
+    const body = readBody(req);
+    if (!body) return json(res, 400, { ok: false, error: "bad_body" });
+    if (!keyMatches(body.key, adminKey())) {
+      return json(res, 401, { ok: false, error: "key", message: "المفتاح غير صحيح." });
+    }
+    if (!configured()) {
+      return json(res, 503, { ok: false, error: "storage_off", message: "التخزين غير مهيّأ: أضف BLOB_READ_WRITE_TOKEN." });
+    }
+
+    const origin = siteUrl(req);
+    const action = str((req.query && req.query.a) || body.action, 16) || "list";
+
+    if (action === "create") return await save(req, res, origin, "");
+    if (action === "update") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      return await save(req, res, origin, id);
+    }
+
+    if (action === "list") {
+      const rows = await storage.list("pages/");
+      const records = [];
+      let purged = 0;
+      for (const row of rows) {
+        if (!/^pages\/[A-Za-z0-9_-]{16,40}\/record\.json$/.test(row.pathname)) continue;
+        const id = row.pathname.split("/")[1];
+        const record = await findRecord(id);
+        if (!record) continue;
+        if (new Date(record.expiresAt).getTime() <= Date.now()) {
+          await purge(id);
+          purged += 1;
+          continue;
+        }
+        records.push(record);
+      }
+      records.sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+      return json(res, 200, {
+        ok: true,
+        count: records.length,
+        purged,
+        mode: storageMode(),
+        pages: records.slice(0, 200).map((record) => adminRow(record, origin)),
+      });
+    }
+
+    if (action === "revoke" || action === "delete") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      if (action === "delete") {
+        await purge(id);
+        return json(res, 200, { ok: true, deleted: true, id });
+      }
+      // الإلغاء يقتل الرابط ويحذف الصور معه: طلب الإغلاق غالبًا طلبُ خصوصية،
+      // وإبقاء الصور في التخزين بعد إغلاق الصفحة لا يخدم أحدًا.
+      await purge(id);
+      await writeRecord({ ...record, status: "revoked", revokedAt: new Date().toISOString(), photos: [], photoExt: {} });
+      return json(res, 200, { ok: true, revoked: true, id });
+    }
+
+    if (action === "photo") {
+      const id = str(body.id, 40);
+      const slot = str(body.slot, 4);
+      if (!ID_PATTERN.test(id) || !/^p[0-9]{1,2}$/.test(slot)) return json(res, 400, { ok: false, error: "bad_request" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const ext = (record.photoExt || {})[slot];
+      if (!ext) return json(res, 404, { ok: false, error: "not_found" });
+      const file = await storage.get(photoPath(id, slot, ext));
+      if (!file) return json(res, 404, { ok: false, error: "not_found" });
+      const type = file.contentType && PHOTO_TYPES[file.contentType] ? file.contentType : "image/jpeg";
+      res.setHeader("content-type", type);
+      res.setHeader("cache-control", "no-store");
+      res.setHeader("x-content-type-options", "nosniff");
+      res.setHeader("x-robots-tag", "noindex, nofollow, noarchive");
+      return res.status(200).send(file.bytes);
+    }
+
+    return json(res, 400, { ok: false, error: "unknown_action" });
+  } catch (error) {
+    const code = (error && error.code) || "failed";
+    console.error("[admin]", code, String((error && error.message) || error));
+    return json(res, 502, { ok: false, error: code === "blob_sdk_missing" ? "storage_off" : "failed" });
+  }
+}

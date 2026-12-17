@@ -1,0 +1,811 @@
+// ==========================================================================
+// استوديو غزل: المكان الوحيد الذي تُنشأ فيه صفحة.
+//
+// لماذا هنا وليس عند العميل: الطلبات تصل على واتساب، والذي يبيع هو الذي يكتب
+// الصفحة ويختار المظهر، ثم يبعث الرابط بنفسه. لا شيء في هذا الملف يحاول إرسال
+// رسالة إلى أحد: ينسخ، واللصق على واتساب من صاحب الموقع.
+//
+// المفتاح: GHAZAL_ADMIN_KEY في بيئة الخادم، وحده. بلا المتغيّر تقول الصفحة
+// إنها غير مفعّلة، ولا تقبل شيئًا ولا تنشئ صفحة.
+// ==========================================================================
+
+import { OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
+
+const API = "/api/admin";
+
+const esc = (value) =>
+  String(value == null ? "" : value).replace(/[&<>"']/g, (character) => {
+    if (character === "&") return "&amp;";
+    if (character === "<") return "&lt;";
+    if (character === ">") return "&gt;";
+    if (character === '"') return "&quot;";
+    return "&#39;";
+  });
+
+const arabicDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    return date.toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
+  } catch (error) {
+    return "";
+  }
+};
+
+const call = async (action, payload = {}) => {
+  const response = await fetch(`${API}?a=${action}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: state.key, ...payload }),
+  });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (error) {
+    data = {};
+  }
+  return { ok: response.ok && data.ok, status: response.status, data };
+};
+
+const copy = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const done = document.execCommand("copy");
+      document.body.removeChild(area);
+      return done;
+    } catch (fallback) {
+      return false;
+    }
+  }
+};
+
+// ------------------------------------------------------------ تصغير الصور
+// صورة الهاتف 4 ميجابايت تصبح 200 كيلوبايت، وهذا ما تحتاجه الصفحة فعلًا.
+const loadBitmap = async (file) => {
+  if (window.createImageBitmap) {
+    try {
+      return await window.createImageBitmap(file);
+    } catch (error) {
+      /* نكمل بالطريق الثاني */
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const image = new window.Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("bad_image"));
+      image.src = url;
+    });
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+};
+
+const shrink = async (file, { max = 1280, quality = 0.82 } = {}) => {
+  if (!file) throw new Error("bad_image");
+  if (file.size > 12 * 1024 * 1024) throw new Error("too_large");
+  const source = await loadBitmap(file);
+  const width = source.width || source.naturalWidth;
+  const height = source.height || source.naturalHeight;
+  if (!width || !height) throw new Error("bad_image");
+  const scale = Math.min(1, max / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const context = canvas.getContext("2d");
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (source.close) source.close();
+  return canvas.toDataURL("image/jpeg", quality);
+};
+
+const BUDGET = 3_100_000;
+
+const prepare = async (files, room) => {
+  const picked = Array.from(files).slice(0, room);
+  const out = [];
+  for (const file of picked) out.push({ name: file.name || "photo", dataUrl: await shrink(file) });
+  let total = out.reduce((sum, item) => sum + item.dataUrl.length, 0);
+  let quality = 0.72;
+  while (total > BUDGET && quality > 0.4) {
+    for (let index = 0; index < out.length && total > BUDGET; index += 1) {
+      const dataUrl = await shrink(picked[index], { max: 960, quality });
+      total -= out[index].dataUrl.length;
+      out[index].dataUrl = dataUrl;
+      total += dataUrl.length;
+    }
+    quality -= 0.12;
+  }
+  return out;
+};
+
+// ------------------------------------------------------------ الحالة
+
+const state = {
+  key: "",
+  enabled: null,
+  phase: "boot",
+  pages: [],
+  photos: [],
+  editing: "",
+  form: {
+    tier: "music",
+    customer: "",
+    from: "",
+    to: "",
+    occasion: "love",
+    date: "",
+    message: "",
+    theme: "rose",
+    musicKind: "track",
+    track: "whisper",
+    musicUrl: "",
+  },
+};
+
+const app = document.getElementById("app");
+
+const note = (text, tone = "ok") => {
+  const box = document.getElementById("note");
+  if (!box) return;
+  box.textContent = text;
+  box.setAttribute("data-tone", tone);
+  box.hidden = false;
+};
+
+const clearNote = () => {
+  const box = document.getElementById("note");
+  if (box) box.hidden = true;
+};
+
+const tier = () => TIER(state.form.tier);
+
+// ------------------------------------------------------------ البوابات
+
+const renderDisabled = () => {
+  app.innerHTML = `
+    <div class="lv-adm">
+      <div class="lv-adm__gate">
+        <h1>الاستوديو غير مفعّل</h1>
+        <p>
+          هذه الصفحة تحتاج مفتاحًا في بيئة الخادم باسم <code>GHAZAL_ADMIN_KEY</code>. لم يُضبط بعد،
+          فالصفحة لا تقبل أي إدخال ولا تنشئ أي صفحة. أضفه في Vercel ثم أعد النشر.
+        </p>
+        <p>الصفحات المنشورة تبقى تعمل، ولا يتأثر بها غياب المفتاح.</p>
+        <a class="lv-btn lv-btn--ghost lv-btn--mini" href="/">صفحة البيع</a>
+      </div>
+    </div>`;
+};
+
+const renderKeyGate = () => {
+  app.innerHTML = `
+    <div class="lv-adm">
+      <form class="lv-adm__gate" id="key-form">
+        <h1>استوديو غزل</h1>
+        <p>أدخل مفتاح الاستوديو لعرض الصفحات وإنشاء واحدة جديدة.</p>
+        <label class="lv-field">
+          <span>المفتاح</span>
+          <input type="password" id="key-input" dir="ltr" autocomplete="off" />
+        </label>
+        <button class="lv-btn" type="submit" id="key-submit" disabled>افتح</button>
+        <p class="lv-adm__note" id="note" hidden></p>
+      </form>
+    </div>`;
+
+  const input = document.getElementById("key-input");
+  const submit = document.getElementById("key-submit");
+  input.addEventListener("input", () => {
+    state.key = input.value;
+    submit.disabled = !input.value;
+  });
+  document.getElementById("key-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearNote();
+    submit.disabled = true;
+    submit.textContent = "جارٍ…";
+    const { ok, status, data } = await call("list");
+    submit.disabled = false;
+    submit.textContent = "افتح";
+    if (!ok) {
+      note(status === 401 ? "المفتاح غير صحيح." : data.message || "تعذّر الفتح.", "bad");
+      return;
+    }
+    state.pages = data.pages || [];
+    state.phase = "studio";
+    renderStudio();
+  });
+  input.focus();
+};
+
+// ------------------------------------------------------------ الاستوديو
+
+const formHtml = () => `
+  <form class="lv-adm__card" id="page-form">
+    <h2>بيانات الصفحة</h2>
+    <div class="lv-adm__grid lv-adm__grid--split">
+      <label class="lv-field">
+        <span>الطابق</span>
+        <select id="f-tier">
+          ${TIERS.map(
+            (item) =>
+              `<option value="${item.id}"${state.form.tier === item.id ? " selected" : ""}>${item.name} — ${item.price} ج.م</option>`
+          ).join("")}
+        </select>
+      </label>
+
+      <label class="lv-field">
+        <span>اسم الطالب (للتسجيل، لا يظهر في الصفحة)</span>
+        <input id="f-customer" value="${esc(state.form.customer)}" />
+      </label>
+
+      <label class="lv-field">
+        <span>من (اسم المُهدي)</span>
+        <input id="f-from" value="${esc(state.form.from)}" />
+      </label>
+
+      <label class="lv-field">
+        <span>إلى (اسم من تُهدى له)</span>
+        <input id="f-to" value="${esc(state.form.to)}" />
+      </label>
+
+      <label class="lv-field">
+        <span>تاريخ المناسبة (اختياري)</span>
+        <input type="date" id="f-date" value="${esc(state.form.date)}" />
+      </label>
+
+      <div class="lv-field">
+        <span>المناسبة</span>
+        <div class="lv-chips" id="f-occasions">
+          ${OCCASIONS.map(
+            (item) =>
+              `<button class="lv-chip" type="button" data-occasion="${item.id}" aria-pressed="${
+                state.form.occasion === item.id
+              }">${item.label}</button>`
+          ).join("")}
+        </div>
+      </div>
+
+      <label class="lv-field lv-field--wide">
+        <span>الرسالة</span>
+        <textarea id="f-message">${esc(state.form.message)}</textarea>
+        <span class="lv-field__count" id="f-count"></span>
+      </label>
+
+      <div class="lv-field lv-field--wide">
+        <span id="f-photos-label">الصور</span>
+        <div class="lv-thumbs" id="f-thumbs"></div>
+        <label class="lv-file" id="f-file-wrap">
+          <input type="file" id="f-file" accept="image/*" multiple />
+          أضف صورًا
+        </label>
+      </div>
+
+      <div class="lv-field">
+        <span>المظهر</span>
+        <div class="lv-swatches" id="f-themes">
+          ${THEMES.map(
+            (item) =>
+              `<button class="lv-swatch" type="button" data-theme="${item.id}" aria-pressed="${
+                state.form.theme === item.id
+              }"><span class="lv-swatch__dot" style="background:${swatch(item.id)}"></span>${item.label}</button>`
+          ).join("")}
+        </div>
+        <span class="lv-field__count" id="f-theme-note"></span>
+      </div>
+
+      <div class="lv-field">
+        <span>الموسيقى</span>
+        <div class="lv-chips" id="f-music">
+          <button class="lv-chip" type="button" data-music="none" aria-pressed="${state.form.musicKind === "none"}">بدون</button>
+          ${TRACKS.map(
+            (track) =>
+              `<button class="lv-chip" type="button" data-music="${track.id}" aria-pressed="${
+                state.form.musicKind === "track" && state.form.track === track.id
+              }">${track.title}</button>`
+          ).join("")}
+          <button class="lv-chip" type="button" data-music="link" aria-pressed="${
+            state.form.musicKind === "link"
+          }">رابط من العميل</button>
+        </div>
+        <span class="lv-field__count" id="f-music-note"></span>
+        <input dir="ltr" id="f-music-url" placeholder="https://" value="${esc(state.form.musicUrl)}" hidden />
+      </div>
+    </div>
+
+    <div class="lv-adm__row">
+      <button class="lv-btn" type="submit" id="f-save">أنشئ الصفحة</button>
+      <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" id="f-cancel" hidden>إلغاء التعديل</button>
+    </div>
+  </form>`;
+
+function swatch(id) {
+  if (id === "ivory") return "linear-gradient(160deg,#f8f1e5,#eadbc4)";
+  if (id === "midnight") return "linear-gradient(160deg,#080a16,#191634)";
+  if (id === "emerald") return "linear-gradient(160deg,#06120f,#0e2a22)";
+  return "linear-gradient(160deg,#1b0f17,#3a1a2c)";
+}
+
+const renderStudio = () => {
+  app.innerHTML = `
+    <div class="lv-adm">
+      <header class="lv-adm__head">
+        <h1 class="lv-adm__title" id="form-title">${state.editing ? "تعديل صفحة" : "صفحة جديدة"}</h1>
+        <p class="lv-adm__lead">
+          املأ ما وصلك على واتساب، ثم أنشئ الصفحة. الرابط يظهر هنا وحدك، وتنسخه أنت وتبعته للعميل.
+          لا شيء يُرسل من هنا إلى أحد.
+        </p>
+      </header>
+      <p class="lv-adm__note" id="note" hidden></p>
+      <section class="lv-adm__card" id="result" hidden></section>
+      ${formHtml()}
+      <section>
+        <div class="lv-adm__head">
+          <h2 class="lv-adm__title">الصفحات</h2>
+          <p class="lv-adm__lead" id="list-count"></p>
+        </div>
+        <div class="lv-list" id="list"></div>
+      </section>
+    </div>`;
+  wireForm();
+  sync();
+  renderList();
+};
+
+// كل ما يتغيّر مع الطابق أو مع الكتابة: العدّاد، والحدود، والمصغّرات.
+const sync = () => {
+  const current = tier();
+  const form = state.form;
+
+  const count = document.getElementById("f-count");
+  if (count) {
+    const over = form.message.length > current.messageMax;
+    count.textContent = `${form.message.length} / ${current.messageMax}`;
+    count.setAttribute("data-over", over ? "true" : "false");
+  }
+
+  const photosLabel = document.getElementById("f-photos-label");
+  if (photosLabel) photosLabel.textContent = `الصور (${state.photos.length} / ${current.photos})`;
+
+  const fileWrap = document.getElementById("f-file-wrap");
+  if (fileWrap) fileWrap.hidden = state.photos.length >= current.photos;
+
+  const thumbs = document.getElementById("f-thumbs");
+  if (thumbs) {
+    thumbs.innerHTML = state.photos
+      .map(
+        (photo, index) =>
+          `<div class="lv-thumb"><img src="${photo.dataUrl}" alt="" /><button type="button" data-drop="${index}" aria-label="احذف الصورة">×</button></div>`
+      )
+      .join("");
+  }
+
+  document.querySelectorAll("#f-themes [data-theme]").forEach((button) => {
+    const allowed = THEMES.slice(0, current.themes).some((item) => item.id === button.getAttribute("data-theme"));
+    button.disabled = !allowed;
+    button.setAttribute("aria-pressed", String(form.theme === button.getAttribute("data-theme")));
+  });
+
+  const themeNote = document.getElementById("f-theme-note");
+  if (themeNote) themeNote.textContent = current.themes < THEMES.length ? "المظهر الواحد في هذا الطابق: «وردة»." : "";
+
+  document.querySelectorAll("#f-music [data-music]").forEach((button) => {
+    const id = button.getAttribute("data-music");
+    const isNone = id === "none";
+    button.disabled = !isNone && !current.music;
+    const active =
+      (isNone && form.musicKind === "none") ||
+      (id === "link" && form.musicKind === "link") ||
+      (form.musicKind === "track" && form.track === id);
+    button.setAttribute("aria-pressed", String(Boolean(active)));
+  });
+
+  const musicNote = document.getElementById("f-music-note");
+  if (musicNote) musicNote.textContent = current.music ? "" : "الموسيقى تبدأ من طابق «موسيقى ومظهر».";
+
+  const musicUrl = document.getElementById("f-music-url");
+  if (musicUrl) musicUrl.hidden = !(current.music && form.musicKind === "link");
+
+  const save = document.getElementById("f-save");
+  if (save) save.textContent = state.editing ? "احفظ التعديل" : "أنشئ الصفحة";
+  const cancel = document.getElementById("f-cancel");
+  if (cancel) cancel.hidden = !state.editing;
+  const title = document.getElementById("form-title");
+  if (title) title.textContent = state.editing ? "تعديل صفحة" : "صفحة جديدة";
+};
+
+const wireForm = () => {
+  const bind = (id, key) => {
+    const input = document.getElementById(id);
+    if (!input) return;
+    input.addEventListener("input", () => {
+      state.form[key] = input.value;
+      sync();
+    });
+  };
+  bind("f-customer", "customer");
+  bind("f-from", "from");
+  bind("f-to", "to");
+  bind("f-date", "date");
+  bind("f-message", "message");
+  bind("f-music-url", "musicUrl");
+
+  document.getElementById("f-tier").addEventListener("change", (event) => {
+    state.form.tier = event.target.value;
+    const current = tier();
+    if (current.themes < THEMES.length) state.form.theme = "rose";
+    if (!current.music) {
+      state.form.musicKind = "none";
+      state.form.musicUrl = "";
+    }
+    state.photos = state.photos.slice(0, current.photos);
+    sync();
+  });
+
+  document.getElementById("f-occasions").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-occasion]");
+    if (!button) return;
+    state.form.occasion = button.getAttribute("data-occasion");
+    document.querySelectorAll("#f-occasions [data-occasion]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item === button));
+    });
+  });
+
+  document.getElementById("f-themes").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-theme]");
+    if (!button || button.disabled) return;
+    state.form.theme = button.getAttribute("data-theme");
+    sync();
+  });
+
+  document.getElementById("f-music").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-music]");
+    if (!button || button.disabled) return;
+    const id = button.getAttribute("data-music");
+    if (id === "none") state.form.musicKind = "none";
+    else if (id === "link") state.form.musicKind = "link";
+    else {
+      state.form.musicKind = "track";
+      state.form.track = id;
+    }
+    sync();
+  });
+
+  document.getElementById("f-thumbs").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-drop]");
+    if (!button) return;
+    state.photos.splice(Number(button.getAttribute("data-drop")), 1);
+    sync();
+  });
+
+  document.getElementById("f-file").addEventListener("change", async (event) => {
+    const files = event.target.files;
+    event.target.value = "";
+    if (!files || !files.length) return;
+    const current = tier();
+    const room = current.photos - state.photos.length;
+    if (room <= 0) {
+      note(`هذا الطابق يقبل ${current.photos} صور.`, "bad");
+      return;
+    }
+    clearNote();
+    try {
+      const added = await prepare(files, room);
+      state.photos = state.photos.concat(added).slice(0, current.photos);
+      sync();
+    } catch (error) {
+      note("تعذّر تجهيز الصور. جرّب صورًا أصغر.", "bad");
+    }
+  });
+
+  document.getElementById("f-cancel").addEventListener("click", resetForm);
+  document.getElementById("page-form").addEventListener("submit", save);
+};
+
+const resetForm = () => {
+  state.editing = "";
+  state.photos = [];
+  state.form = {
+    tier: "music",
+    customer: "",
+    from: "",
+    to: "",
+    occasion: "love",
+    date: "",
+    message: "",
+    theme: "rose",
+    musicKind: "track",
+    track: "whisper",
+    musicUrl: "",
+  };
+  renderStudio();
+};
+
+// ------------------------------------------------------------ الحفظ
+
+const showResult = (data) => {
+  const box = document.getElementById("result");
+  if (!box) return;
+  box.hidden = false;
+  box.innerHTML = `
+    <h2>رابط الصفحة</h2>
+    <code class="lv-link">${esc(data.url)}</code>
+    <div class="lv-adm__row">
+      <button class="lv-btn lv-btn--mini" type="button" data-copy="link">انسخ الرابط</button>
+      <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-copy="message">انسخ رسالة جاهزة</button>
+      <a class="lv-btn lv-btn--ghost lv-btn--mini" href="${esc(data.url)}" target="_blank" rel="noopener noreferrer">افتحها</a>
+    </div>
+    <p class="lv-adm__note">تبقى مفتوحة حتى ${esc(arabicDate(data.expiresAt))}. أرسلها للعميل على واتساب.</p>`;
+
+  const message = `أهلاً، صفحتك جاهزة 🎁\n${data.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`;
+  box.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const what = button.getAttribute("data-copy");
+      const done = await copy(what === "link" ? data.url : message);
+      note(done ? "نسخت." : "تعذّر النسخ. حدّد النص يدويًا.", done ? "ok" : "bad");
+    });
+  });
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+const save = async (event) => {
+  event.preventDefault();
+  clearNote();
+  const form = state.form;
+  const current = tier();
+
+  if (!form.from.trim() || !form.to.trim()) return note("الاسمان مطلوبان.", "bad");
+  if (form.message.trim().length < 10) return note("الرسالة قصيرة جدًا.", "bad");
+  if (form.message.length > current.messageMax) {
+    return note(`الرسالة أطول من حدّ هذا الطابق (${current.messageMax} حرفًا).`, "bad");
+  }
+  if (form.musicKind === "link" && !/^https?:\/\/\S+$/i.test(form.musicUrl.trim())) {
+    return note("رابط الموسيقى يجب أن يبدأ بـ https://", "bad");
+  }
+
+  const saveButton = document.getElementById("f-save");
+  saveButton.disabled = true;
+  saveButton.textContent = "جارٍ…";
+
+  const payload = {
+    id: state.editing || undefined,
+    tier: form.tier,
+    data: {
+      customer: form.customer,
+      from: form.from,
+      to: form.to,
+      occasion: form.occasion,
+      date: form.date,
+      message: form.message,
+      theme: current.themes < THEMES.length ? "rose" : form.theme,
+    },
+    music:
+      form.musicKind === "track"
+        ? { kind: "track", track: form.track }
+        : form.musicKind === "link"
+        ? { kind: "link", url: form.musicUrl }
+        : null,
+    photos: state.photos.map((photo, index) => ({ slot: `p${index + 1}`, dataUrl: photo.dataUrl })),
+  };
+
+  const editing = state.editing;
+  const { ok, data } = await call(editing ? "update" : "create", payload);
+  if (!ok) {
+    saveButton.disabled = false;
+    saveButton.textContent = editing ? "احفظ التعديل" : "أنشئ الصفحة";
+    note(data.message || "تعذّر حفظ الصفحة.", "bad");
+    return;
+  }
+
+  state.editing = "";
+  state.photos = [];
+  state.form = {
+    tier: form.tier,
+    customer: "",
+    from: "",
+    to: "",
+    occasion: "love",
+    date: "",
+    message: "",
+    theme: "rose",
+    musicKind: "track",
+    track: "whisper",
+    musicUrl: "",
+  };
+  renderStudio();
+  note(editing ? "حُفظت التعديلات، والرابط كما هو." : "الصفحة جاهزة.", "ok");
+  showResult(data);
+  await refresh();
+};
+
+const refresh = async () => {
+  const { ok, data } = await call("list");
+  if (!ok) return;
+  state.pages = data.pages || [];
+  renderList();
+};
+
+// ------------------------------------------------------------ القائمة
+
+const rowHtml = (page) => {
+  const live = page.status === "live";
+  const occasion = OCCASION(page.data.occasion);
+  return `
+    <article class="lv-item" data-id="${esc(page.id)}">
+      <div class="lv-item__top">
+        <h3 class="lv-item__names">${esc(page.data.from)} <span aria-hidden="true">→</span> ${esc(page.data.to)}</h3>
+        <span class="lv-badge ${live ? "lv-badge--live" : "lv-badge--dead"}">${live ? "مفتوحة" : "ملغاة"}</span>
+        <span class="lv-badge">${esc(TIER(page.tier).name)}</span>
+        <span class="lv-badge">${esc(occasion.label)}</span>
+      </div>
+      <p class="lv-item__meta">
+        ${page.data.customer ? `الطالب: ${esc(page.data.customer)} · ` : ""}
+        ${esc(arabicDate(page.createdAt))} · ${page.photos.length} صور
+        ${page.music ? (page.music.kind === "link" ? " · موسيقى: رابط" : " · موسيقى") : ""}
+      </p>
+      <p class="lv-item__msg">${esc(page.data.message)}</p>
+      <div class="lv-item__photos" data-photos></div>
+      <div class="lv-item__actions">
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy">انسخ الرابط</button>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="edit">تعديل</button>
+        ${live ? '<button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="revoke">ألغِ الرابط</button>' : ""}
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="delete">حذف</button>
+      </div>
+    </article>`;
+};
+
+const loadThumbs = async (page, box) => {
+  for (const slot of page.photos) {
+    try {
+      const response = await fetch(`${API}?a=photo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: state.key, id: page.id, slot }),
+      });
+      if (!response.ok) continue;
+      const url = URL.createObjectURL(await response.blob());
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = "";
+      box.appendChild(image);
+    } catch (error) {
+      /* صورة واحدة تالفة لا تُسقط الصف */
+    }
+  }
+};
+
+const renderList = () => {
+  const list = document.getElementById("list");
+  const count = document.getElementById("list-count");
+  if (!list) return;
+  if (!state.pages.length) {
+    list.innerHTML = "";
+    if (count) count.textContent = "لا صفحات بعد.";
+    return;
+  }
+  if (count) count.textContent = `${state.pages.length} صفحة.`;
+  list.innerHTML = state.pages.map(rowHtml).join("");
+  state.pages.forEach((page) => {
+    const row = list.querySelector(`[data-id="${page.id}"] [data-photos]`);
+    if (row && page.photos.length) loadThumbs(page, row);
+  });
+};
+
+const startEdit = async (page) => {
+  clearNote();
+  state.editing = page.id;
+  state.form = {
+    tier: page.tier || "music",
+    customer: page.data.customer || "",
+    from: page.data.from || "",
+    to: page.data.to || "",
+    occasion: page.data.occasion || "love",
+    date: page.data.date || "",
+    message: page.data.message || "",
+    theme: page.data.theme || "rose",
+    musicKind: page.music && page.music.kind === "link" ? "link" : page.music ? "track" : "none",
+    track: (page.music && page.music.track) || "whisper",
+    musicUrl: (page.music && page.music.url) || "",
+  };
+  const loaded = [];
+  for (const slot of page.photos) {
+    try {
+      const response = await fetch(`${API}?a=photo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: state.key, id: page.id, slot }),
+      });
+      if (!response.ok) continue;
+      const blob = await response.blob();
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.readAsDataURL(blob);
+      });
+      if (dataUrl) loaded.push({ name: slot, dataUrl });
+    } catch (error) {
+      /* الصورة لم تُقرأ: تبقى خارج التعديل */
+    }
+  }
+  state.photos = loaded;
+  renderStudio();
+  note("الصفحة محمّلة في النموذج. احفظ لتصبح التعديلات على الرابط نفسه.", "ok");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-act]");
+  if (!button) return;
+  const row = button.closest("[data-id]");
+  if (!row) return;
+  const id = row.getAttribute("data-id");
+  const page = state.pages.find((item) => item.id === id);
+  if (!page) return;
+  const act = button.getAttribute("data-act");
+
+  if (act === "copy") {
+    const done = await copy(page.url);
+    note(done ? "نسخت الرابط." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "message") {
+    const done = await copy(`أهلاً، صفحتك جاهزة 🎁\n${page.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`);
+    note(done ? "نسخت الرسالة." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "edit") {
+    await startEdit(page);
+    return;
+  }
+  if (act === "revoke") {
+    if (!window.confirm(`إلغاء رابط «${page.data.to}»؟ الرابط يتوقف حالًا وتُحذف صوره.`)) return;
+    button.disabled = true;
+    const { ok, data } = await call("revoke", { id });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر الإلغاء.", "bad");
+      return;
+    }
+    note("أُلغي الرابط وحُذفت صوره.", "ok");
+    await refresh();
+    return;
+  }
+  if (act === "delete") {
+    if (!window.confirm(`حذف صفحة «${page.data.to}» نهائيًا؟ لا رجعة في هذا.`)) return;
+    button.disabled = true;
+    const { ok, data } = await call("delete", { id });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر الحذف.", "bad");
+      return;
+    }
+    note("حُذفت الصفحة.", "ok");
+    await refresh();
+  }
+});
+
+// ------------------------------------------------------------ البدء
+
+const boot = async () => {
+  try {
+    const response = await fetch(`${API}?a=state`, { cache: "no-store" });
+    const data = await response.json();
+    state.enabled = Boolean(data && data.admin);
+  } catch (error) {
+    state.enabled = false;
+  }
+  if (!state.enabled) renderDisabled();
+  else renderKeyGate();
+};
+
+boot();

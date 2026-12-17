@@ -1,0 +1,11 @@
+{
+  "name": "ghazal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "صفحة حب عربية تُفتح مرة واحدة: صفحة هدية سينمائية برابط خاص.",
+  "scripts": {
+    "dev": "node scripts/serve.js",
+    "check": "node --check api/page.js && node --check api/admin.js && node --check assets/gift.js && node --check assets/admin.js && node --check assets/data.js"
+  }
+}
