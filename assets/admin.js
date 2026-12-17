@@ -9,6 +9,7 @@
 // إنها غير مفعّلة، ولا تقبل شيئًا ولا تنشئ صفحة.
 // ==========================================================================
 
+import { drawQr } from "./qr.js";
 import { FIELDS, OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
 
 const API = "/api/admin";
@@ -808,6 +809,7 @@ const rowHtml = (page) => {
       </p>
       <p class="lv-item__msg">${esc(page.data.message)}</p>
       <div class="lv-item__photos" data-photos></div>
+      <div class="lv-qr" data-qr hidden></div>
       ${
         occasion.rsvp
           ? `<div class="lv-guests" data-guests hidden><p class="lv-guests__empty">بنقرأ التأكيدات…</p></div>`
@@ -815,6 +817,7 @@ const rowHtml = (page) => {
       }
       <div class="lv-item__actions">
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy">انسخ الرابط</button>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="qr">رمز QR</button>
         <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="message">انسخ رسالة</button>
         ${
           occasion.rsvp
@@ -935,6 +938,38 @@ document.addEventListener("click", async (event) => {
   if (act === "message") {
     const done = await copy(`أهلاً، صفحتك جاهزة 🎁\n${page.url}\n\nافتحها من الموبايل، ودوس «افتح الرسالة».`);
     note(done ? "نسخت الرسالة." : "تعذّر النسخ.", done ? "ok" : "bad");
+    return;
+  }
+  if (act === "qr") {
+    const box = row.querySelector("[data-qr]");
+    if (!box) return;
+    if (!box.hidden) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = "";
+    const canvas = document.createElement("canvas");
+    try {
+      drawQr(canvas, page.url, { size: 720, quiet: 4, dark: "#141018", light: "#ffffff" });
+    } catch (error) {
+      box.innerHTML = '<p class="lv-guests__empty">الرابط أطول من أن يُحوَّل إلى رمز.</p>';
+      return;
+    }
+    const frame = document.createElement("div");
+    frame.className = "lv-qr__frame";
+    frame.appendChild(canvas);
+    const caption = document.createElement("p");
+    caption.className = "lv-qr__note";
+    caption.textContent = "امسحه بالكاميرا، أو نزّل الصورة واطبعها على الدعوة.";
+    const download = document.createElement("a");
+    download.className = "lv-btn lv-btn--ghost lv-btn--mini";
+    download.textContent = "نزّل الصورة";
+    download.href = canvas.toDataURL("image/png");
+    download.download = `ghazal-${page.id}.png`;
+    box.appendChild(frame);
+    box.appendChild(caption);
+    box.appendChild(download);
     return;
   }
   if (act === "guests") {
