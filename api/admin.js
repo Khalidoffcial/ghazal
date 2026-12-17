@@ -17,6 +17,7 @@ import {
   oneOf,
   PHOTO_TYPES,
   photoPath,
+  probeStorage,
   purge,
   readBody,
   siteUrl,
@@ -178,11 +179,16 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") {
       if ((req.query || {}).a === "state") {
+        // "storage" هنا يعني أن المخزن يعمل فعلًا، لا أن المتغيّر موجود. كان
+        // الحقلان يتناقضان مع فحص الصحة لأن هذا كان يقيس الوجود وحده.
+        const probe = await probeStorage();
         return json(res, 200, {
           ok: true,
           admin: Boolean(adminKey()),
-          storage: configured(),
-          mode: storageMode(),
+          configured: configured(),
+          storage: probe.ok,
+          mode: probe.mode,
+          reason: probe.reason,
         });
       }
       return json(res, 400, { ok: false, error: "unknown_action" });

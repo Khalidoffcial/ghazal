@@ -11,10 +11,12 @@ import {
   json,
   PHOTO_TYPES,
   photoPath,
+  probeStorage,
   purge,
   str,
   storage,
   storageMode,
+  tokenReport,
 } from "./_lib.js";
 
 const publicView = (record) => ({
@@ -39,21 +41,17 @@ export default async function handler(req, res) {
 
     const query = req.query || {};
 
-    // فحص صحة: هل يصل الخادم إلى المخزن بهذا التوكن؟ لا يُرجع اسمًا ولا محتوى،
-    // فقط نعم أو لا، ليعرف صاحب الموقع أين المشكلة قبل أن يبحث في السجلات.
+    // فحص صحة: يقول هل المتغيّر موجود، وهل يعمل. لا يُرجع قيمة أي متغيّر.
     if (query.a === "health") {
-      let readable = false;
-      let reason = "";
-      try {
-        const rows = await storage.list("pages/");
-        readable = Array.isArray(rows);
-      } catch (error) {
-        const message = String((error && error.message) || "");
-        if (/401|403|token|auth/i.test(message)) reason = "token";
-        else if (/not found|does not exist|store/i.test(message)) reason = "store";
-        else reason = "unknown";
-      }
-      return json(res, 200, { ok: true, storage: readable, mode: storageMode(), reason });
+      const probe = await probeStorage();
+      return json(res, 200, {
+        ok: true,
+        storage: probe.ok,
+        mode: probe.mode,
+        reason: probe.reason,
+        tokenName: probe.tokenName,
+        tokens: await tokenReport(),
+      });
     }
 
     // ---------------------------------------------------------- صورة
