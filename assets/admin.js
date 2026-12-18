@@ -637,7 +637,11 @@ const wireForm = () => {
     // لو المناسبة الحالية مش مدعومة في الوضع الجديد، نختار أول مناسبة تدعمه.
     const allowed = OCCASIONS.filter((item) => occasionModes(item).includes(state.form.mode));
     if (!allowed.some((item) => item.id === state.form.occasion) && allowed.length) {
+      // المناسبة الحالية مالهاش الوضع الجديد (النجاح مالهاش دعوة مثلًا)، فنقولها
+      // صريحة بدل ما نغيّر المناسبة في صمت.
+      const previous = OCCASION(state.form.occasion).label;
       state.form.occasion = allowed[0].id;
+      note(`«${previous}» مالهاش وضع «${MODE(state.form.mode).label}»، فاخترنا «${OCCASION(state.form.occasion).label}». غيّر المناسبة لو تحب.`, "bad");
     }
     // إعادة رسم النموذج كله: قائمة المناسبات تُفلتر على الوضع، وحقول الدعوة
     // تظهر أو تختفي. القيم محفوظة في state.form، فاللي كتبه ما يضيعش.
