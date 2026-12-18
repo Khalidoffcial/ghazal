@@ -11,6 +11,14 @@ const waLink = (text) => {
 };
 
 const base = waLink(WHATSAPP_TEXT);
+
+// زر العروض: نفس رقم واتساب، ورسالة قصيرة تفتح المحادثة على السؤال.
+const offersBase = waLink("عايز أعرف العروض اللي عندكم، وإيه اللي يناسب ميزانيتي");
+document.querySelectorAll("[data-wa-offers]").forEach((link) => {
+  if (!offersBase) return;
+  link.href = offersBase;
+  link.hidden = false;
+});
 document.querySelectorAll("[data-wa]").forEach((link) => {
   if (!base) return;
   link.href = base;

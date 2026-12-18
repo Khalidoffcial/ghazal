@@ -3183,3 +3183,8 @@ body[data-mode="card"] {
     animation: none;
   }
 }
+
+.lv-offers {
+  margin: 18px 0 0;
+  text-align: center;
+}
