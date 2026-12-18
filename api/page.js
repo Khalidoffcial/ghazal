@@ -14,6 +14,8 @@ import {
   PHOTO_TYPES,
   photoPath,
   envPresence,
+  githubReady,
+  githubStore,
   probeStorage,
   purge,
   str,
@@ -69,6 +71,20 @@ export default async function handler(req, res) {
         reason: probe.reason,
         auth: probe.auth,
         env: envPresence(),
+        // تشخيص المخزن الثاني: هل الإعدادات وصلت؟ وهل القراءة بتشتغل؟
+        github: await (async () => {
+          const ready = githubReady();
+          let probe = "not_ready";
+          if (ready) {
+            try {
+              const file = await githubStore.get("README.md");
+              probe = file ? `ok:${file.bytes.length}` : "missing";
+            } catch (error) {
+              probe = `error:${(error && error.code) || "unknown"}`;
+            }
+          }
+          return { ready, repo: Boolean(process.env.GHAZAL_GITHUB_REPO), branch: process.env.GHAZAL_GITHUB_BRANCH || "data", key: Boolean(process.env.GHAZAL_STORE_KEY), probe };
+        })(),
         attempts: probe.attempts,
         write: probe.write,
         writeError: probe.writeError,
