@@ -558,7 +558,10 @@ export default async function handler(req, res) {
       const record = await findRecord(id);
       if (!record) return json(res, 404, { ok: false, error: "not_found" });
       if (action === "delete") {
+        // علامة حذف تبقى بعد مسح المجلد، فالصفحة المحذوفة تردّ ٤٠٤ حتى لو
+        // المخزن الأول متوقف وما نقدرش نتأكد من غيابها فيه.
         await purge(id);
+        await storage.put(`pages/${id}/deleted.json`, Buffer.from(JSON.stringify({ at: new Date().toISOString() }), "utf8"), "application/json");
         return json(res, 200, { ok: true, deleted: true, id });
       }
       // الإلغاء يقتل الرابط ويحذف الصور معه: طلب الإغلاق غالبًا طلبُ خصوصية،

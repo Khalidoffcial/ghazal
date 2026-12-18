@@ -911,8 +911,24 @@ export const assetUrl = (pathname) => `/api/page?asset=${encodeURIComponent(path
 
 export const findRecord = async (id) => {
   if (!ID_PATTERN.test(id)) return null;
-  const file = await storage.get(recordPath(id));
-  if (!file) return null;
+  let file = null;
+  try {
+    file = await storage.get(recordPath(id));
+  } catch (error) {
+    if (error && error.code === "storage_unavailable") {
+      // المخزن الأول متوقف: لو الصفحة اتشالت من المخزن الثاني فيه علامة حذف،
+      // فالجواب ٤٠٤. ولو مفيش علامة، ما نعرفش → «غير متاحة مؤقتًا».
+      const tomb = await storage.get(`pages/${id}/deleted.json`).catch(() => null);
+      if (tomb) return { deleted: true, id };
+      throw error;
+    }
+    throw error;
+  }
+  if (!file) {
+    const tomb = await storage.get(`pages/${id}/deleted.json`).catch(() => null);
+    if (tomb) return { deleted: true, id };
+    return null;
+  }
   try {
     const record = JSON.parse(file.bytes.toString("utf8"));
     if (!record || record.id !== id) return null;

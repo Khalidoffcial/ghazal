@@ -149,6 +149,7 @@ export default async function handler(req, res) {
     if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
     const record = await findRecord(id);
     if (!record) return json(res, 404, { ok: false, error: "not_found" });
+    if (record.deleted) return json(res, 404, { ok: false, error: "not_found" });
     // المسودة تُقرأ بمفتاح المعاينة وحده، فلا تصبح صفحة عامة قبل النشر.
     if (record.status === "draft") {
       const given = str(query.preview, 40);
