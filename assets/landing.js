@@ -1,7 +1,7 @@
 // صفحة البيع: الطوابق تُرسم من data.js، وأزرار واتساب تُبنى من الرقم نفسه،
 // والمعاينة داخل إطار الهاتف هي الصفحة الحقيقية لا صورة لها.
 
-import { DEMO, OCCASIONS, THEMES, TIERS, TRACKS, WHATSAPP_NUMBER, WHATSAPP_TEXT } from "./data.js";
+import { DEMO, DEMO_PAGES, OCCASIONS, THEMES, TIERS, TRACKS, WHATSAPP_NUMBER, WHATSAPP_TEXT, demoUrl } from "./data.js";
 import { mountGift } from "./gift.js";
 
 const waLink = (text) => {
@@ -45,6 +45,17 @@ fill(
         <i class="lv-sw" data-theme="${theme.id}" aria-hidden="true"></i>
         <b>${theme.label}</b>
       </span>`
+  ).join("")
+);
+
+// صفحات المثال: لكل مناسبة صفحة حقيقية على الموقع، تُفتح زي أي صفحة عميل.
+fill(
+  "demos",
+  OCCASIONS.map(
+    (item) => `<a class="lv-demo-link" href="${demoUrl(item.id)}">
+        <b>${item.label}</b>
+        <span>افتح الصفحة</span>
+      </a>`
   ).join("")
 );
 

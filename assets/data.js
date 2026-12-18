@@ -298,3 +298,23 @@ export const DEMO = {
   photos: ["/img/night.jpg", "/img/wreath.jpg", "/img/heart.jpg", "/img/stars.jpg"],
   music: { kind: "track", track: "whisper" },
 };
+
+// ------------------------------------------------------------------ صفحات المثال
+//
+// صفحة مثال حقيقية لكل مناسبة، لا لقطة ولا محاكاة: الضيف يفتحها فيعزف الموسيقى،
+// وتتكتب الرسالة، ويجرّب تأكيد الحضور والألبوم فعلًا. معرّفاتها هنا وحدها،
+// واللاندنج تقرأ منها.
+export const DEMO_PAGES = {
+  love: "KV22WT46izAV4nT2",
+  birthday: "rSKWW4MU9yySR9MA",
+  anniversary: "XTVS5w3zfeEGJpRW",
+  valentine: "6ufWVxaDCrjz5aKk",
+  eid: "v6byiVHdsNsbhWHM",
+  newborn: "wBtyGdHEEaajeE8r",
+  engagement: "AzebwhF58cHTp6Ry",
+  katb_ketab: "hyH9GNwazyDeEK6T",
+  wedding: "mtpgDu5KtRYwVxqD",
+  success: "ahbUVUDJsXK9ek3D",
+};
+
+export const demoUrl = (occasionId) => `/p/${DEMO_PAGES[occasionId] || DEMO_PAGES.love}`;
