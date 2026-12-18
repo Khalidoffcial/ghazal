@@ -918,14 +918,14 @@ export const findRecord = async (id) => {
     if (error && error.code === "storage_unavailable") {
       // المخزن الأول متوقف: لو الصفحة اتشالت من المخزن الثاني فيه علامة حذف،
       // فالجواب ٤٠٤. ولو مفيش علامة، ما نعرفش → «غير متاحة مؤقتًا».
-      const tomb = await storage.get(`pages/${id}/deleted.json`).catch(() => null);
+      const tomb = await storage.get(`graves/${id}.json`).catch(() => null);
       if (tomb) return { deleted: true, id };
       throw error;
     }
     throw error;
   }
   if (!file) {
-    const tomb = await storage.get(`pages/${id}/deleted.json`).catch(() => null);
+    const tomb = await storage.get(`graves/${id}.json`).catch(() => null);
     if (tomb) return { deleted: true, id };
     return null;
   }

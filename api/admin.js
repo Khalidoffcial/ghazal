@@ -560,8 +560,10 @@ export default async function handler(req, res) {
       if (action === "delete") {
         // علامة حذف تبقى بعد مسح المجلد، فالصفحة المحذوفة تردّ ٤٠٤ حتى لو
         // المخزن الأول متوقف وما نقدرش نتأكد من غيابها فيه.
+        // العلامة خارج مجلد الصفحة: المسح بيمسح المجلد كله، فعلامة جواه كانت
+        // تتمسح معاه.
+        await storage.put(`graves/${id}.json`, Buffer.from(JSON.stringify({ at: new Date().toISOString() }), "utf8"), "application/json");
         await purge(id);
-        await storage.put(`pages/${id}/deleted.json`, Buffer.from(JSON.stringify({ at: new Date().toISOString() }), "utf8"), "application/json");
         return json(res, 200, { ok: true, deleted: true, id });
       }
       // الإلغاء يقتل الرابط ويحذف الصور معه: طلب الإغلاق غالبًا طلبُ خصوصية،
