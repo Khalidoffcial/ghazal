@@ -88,8 +88,10 @@ const normalise = (value) => {
     if (line) out = line;
   }
   out = out.replace(/^export\s+/i, "").trim();
+  // «NAME=value» فقط لو فيه قيمة بعد علامة يساوي. مفتاح base64 ينتهي بـ«=»
+  // كان بيتقرأ كأنه إسناد ويُقصّ إلى لا شيء.
   const assign = /^[A-Za-z_][A-Za-z0-9_]*\s*=/.exec(out);
-  if (assign) out = out.slice(assign[0].length).trim();
+  if (assign && out.slice(assign[0].length).trim()) out = out.slice(assign[0].length).trim();
   if (out.startsWith("{")) {
     try {
       const parsed = JSON.parse(out);
