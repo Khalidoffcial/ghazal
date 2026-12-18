@@ -4,3 +4,5 @@ node_modules/
 .env.local
 .DS_Store
 .local-store/
+__pycache__/
+*.pyc
