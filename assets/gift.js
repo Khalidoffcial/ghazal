@@ -268,6 +268,22 @@ export const mountGift = (container, payload, options = {}) => {
       ? `<a class="lv-audio" href="${esc(music.url || "")}" target="_blank" rel="noopener noreferrer nofollow"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">افتح الأغنية</span></a>`
       : `<button class="lv-audio" type="button" data-playing="false" aria-label="شغّل الموسيقى"><span class="lv-audio__bars"><span></span><span></span><span></span><span></span></span><span class="lv-audio__label">شغّل الموسيقى</span></button>`;
 
+  // رسالة صوتية من صاحب الصفحة: أول حاجة في الصفحة بعد الفتح، وليها مشغّلها
+  // الخاص. مش خلفية ولا مزيكا — دي رسالته هو.
+  const voice = payload && payload.voice;
+  const voiceCard =
+    voice && voice.url && !preview
+      ? `<section class="lv-voice lv-reveal" id="lv-voice">
+          <p class="lv-voice__label">رسالة صوتية من ${esc(data.from)}</p>
+          <button class="lv-voice__btn" type="button" id="lv-voice-btn" aria-label="شغّل الرسالة الصوتية">
+            <span class="lv-voice__icon" aria-hidden="true"></span>
+            <span class="lv-voice__text" id="lv-voice-text">اسمع الرسالة</span>
+          </button>
+          <p class="lv-voice__hint">دي مش الموسيقى، دي صوته هو.</p>
+          <audio id="lv-voice-audio" src="${esc(voice.url)}" preload="none"></audio>
+        </section>`
+      : "";
+
   container.innerHTML = `
     <div class="lv" data-theme="${esc(data.theme || "rose")}" data-layout="${invitation ? "invitation" : "letter"}" data-occasion="${esc(data.occasion || "love")}">
       <div class="lv-progress" aria-hidden="true"><span></span></div>
@@ -298,6 +314,7 @@ export const mountGift = (container, payload, options = {}) => {
         <span class="lv-rule" aria-hidden="true"></span>
       </section>
       <div class="lv-body" hidden>
+        ${voiceCard}
         ${invitation ? details : ""}
         <article class="lv-letter lv-reveal">
           <span class="lv-letter__mark" aria-hidden="true">”</span>
@@ -862,6 +879,51 @@ export const mountGift = (container, payload, options = {}) => {
       }
     });
   }
+
+  // ------------------------------------------------------------ الرسالة الصوتية
+  // لما الصوت يتشغّل، الموسيقى تتنحّى؛ ولما يخلص، ترجع لو كانت شغالة.
+  const voiceAudio = container.querySelector("#lv-voice-audio");
+  const voiceBtn = container.querySelector("#lv-voice-btn");
+  if (voiceAudio && voiceBtn) {
+    const voiceText = container.querySelector("#lv-voice-text");
+    let musicWasPlaying = false;
+    const duck = () => {
+      musicWasPlaying = Boolean(audio) && !audio.paused;
+      if (musicWasPlaying) {
+        audio.pause();
+        setPlaying(false);
+      }
+    };
+    const unduck = () => {
+      if (!musicWasPlaying || !audio) return;
+      musicWasPlaying = false;
+      const attempt = audio.play();
+      if (attempt && attempt.then) attempt.then(() => setPlaying(true)).catch(() => setPlaying(false));
+    };
+    voiceBtn.addEventListener("click", () => {
+      if (voiceAudio.paused) {
+        duck();
+        const attempt = voiceAudio.play();
+        if (attempt && attempt.then) attempt.catch(() => {});
+      } else {
+        voiceAudio.pause();
+      }
+    });
+    voiceAudio.addEventListener("play", () => {
+      voiceBtn.classList.add("is-playing");
+      if (voiceText) voiceText.textContent = "بتشتغل… دوس توقف";
+    });
+    voiceAudio.addEventListener("pause", () => {
+      voiceBtn.classList.remove("is-playing");
+      if (voiceText) voiceText.textContent = "اسمع الرسالة";
+      unduck();
+    });
+    voiceAudio.addEventListener("ended", () => {
+      voiceBtn.classList.remove("is-playing");
+      if (voiceText) voiceText.textContent = "اسمعها تاني";
+      unduck();
+    });
+  }
 };
 
 // ------------------------------------------------------------------ التشغيل
@@ -902,6 +964,11 @@ const start = async () => {
     }
     const payload = await response.json();
     payload.id = match[1];
+    // هدية مقفولة: مفيش اسم ولا رسالة ولا صورة، بس يوم الفتح.
+    if (payload.sealed) {
+      container.innerHTML = sealedScreen(payload.opensOn);
+      return;
+    }
     mountGift(container, payload);
     if (payload.preview) {
       const badge = document.createElement("p");

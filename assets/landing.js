@@ -48,6 +48,13 @@ fill(
   ).join("")
 );
 
+// صفحة مقفولة كمثال حيّ على «تفتح في يوم».
+document.querySelectorAll("[data-sealed-demo]").forEach((link) => {
+  if (!DEMO_PAGES.sealed) return;
+  link.href = demoUrl("sealed");
+  link.hidden = false;
+});
+
 // صفحات المثال: لكل مناسبة صفحة حقيقية على الموقع، تُفتح زي أي صفحة عميل.
 fill(
   "demos",

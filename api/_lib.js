@@ -592,6 +592,11 @@ export const purge = async (id) => {
   const all = [...rows, ...guests].map((row) => row.pathname);
   // أغنية رفعها العميل تُحذف مع صفحتها، فلا تبقى أغنية لصفحة انتهت.
   const music = record && record.music;
+  const voice = record && record.voice;
+  if (voice && AUDIO_PATTERN.test(String(voice.path || ""))) {
+    const voiceRows = await storage.list(audioDir(voice.path));
+    for (const row of voiceRows) all.push(row.pathname);
+  }
   if (music && music.kind === "upload" && AUDIO_PATTERN.test(String(music.path || ""))) {
     const songRows = await storage.list(audioDir(music.path));
     for (const row of songRows) all.push(row.pathname);

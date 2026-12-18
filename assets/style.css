@@ -3223,3 +3223,122 @@ body[data-mode="card"] {
   font-size: 12.5px;
   font-weight: 700;
 }
+
+/* الرسالة الصوتية: أول حاجة بعد الفتح، ولها شكلها الخاص لا شكل الموسيقى. */
+.lv-voice {
+  margin: 26px auto 10px;
+  max-width: 340px;
+  padding: 18px 16px 16px;
+  border: 1px solid var(--lv-line);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.lv-voice__label {
+  margin: 0 0 12px;
+  color: var(--lv-gold);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.lv-voice__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lv-gold);
+  color: #1b0f17;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lv-voice__icon {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 6px 0 6px 10px;
+  border-color: transparent transparent transparent currentColor;
+}
+
+.lv-voice__btn.is-playing .lv-voice__icon {
+  width: 10px;
+  height: 11px;
+  border: 0;
+  background: linear-gradient(to right, currentColor 0 3px, transparent 3px 7px, currentColor 7px 10px);
+}
+
+.lv-voice__hint {
+  margin: 10px 0 0;
+  color: var(--lv-soft);
+  font-size: 11.5px;
+}
+
+/* الهدية المقفولة: مفيش محتوى، بس يوم الفتح. */
+.lv-sealed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.lv-sealed__box {
+  max-width: 320px;
+  text-align: center;
+}
+
+.lv-sealed__lock {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--lv-gold);
+  font-size: 26px;
+}
+
+.lv-sealed__eyebrow {
+  margin: 0 0 8px;
+  color: var(--lv-gold);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.lv-sealed__title {
+  margin: 0 0 12px;
+  color: var(--lv-ink);
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.35;
+}
+
+.lv-sealed__note {
+  margin: 0;
+  color: var(--lv-soft);
+  font-size: 13.5px;
+  line-height: 1.85;
+}
+
+/* حقول الاستوديو الجديدة */
+.lv-voice-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lv-feat__link {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lv-feat__link:hover {
+  text-decoration: underline;
+}

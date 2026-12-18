@@ -130,6 +130,8 @@ const adminRow = (record, origin) => ({
   // الصفحات القديمة بلا الحقلين تبقى كما كانت: ألبوم مفتوح ومراجعة مطلوبة.
   guestAlbum: record.guestAlbum !== false,
   reviewGuestPhotos: record.reviewGuestPhotos !== false,
+  opensOn: record.opensOn || "",
+  voice: record.voice || null,
 });
 
 const save = async (req, res, origin, existingId) => {
@@ -197,6 +199,29 @@ const save = async (req, res, origin, existingId) => {
   const guestAlbum = flag(body.guestAlbum, previous ? previous.guestAlbum !== false : true);
   const reviewGuestPhotos = flag(body.reviewGuestPhotos, previous ? previous.reviewGuestPhotos !== false : false);
 
+  // يوم الفتح: يُقرأ لحظة كاملة كما حسبها متصفح صاحب الصفحة، فتُفتح في يومه هو
+  // لا في يوم الخادم. والأجل يُحسب من يوم الفتح، فلا تنتهي قبل أن تُفتح.
+  const opensRaw = str(body.opensOn, 40);
+  let opensOn = "";
+  if (opensRaw) {
+    const parsed = new Date(opensRaw);
+    if (!Number.isNaN(parsed.getTime())) opensOn = parsed.toISOString();
+  }
+
+  // الرسالة الصوتية: المسار يجب أن يكون ملفًا موجودًا فعلًا في المخزن.
+  let voice = previous && previous.voice ? previous.voice : null;
+  if (body.voice === null) voice = null;
+  else if (body.voice && typeof body.voice === "object" && AUDIO_PATTERN.test(String(body.voice.path || ""))) {
+    const file = await storage.get(String(body.voice.path));
+    if (file) {
+      voice = {
+        path: String(body.voice.path),
+        seconds: Math.max(0, Math.min(180, Math.round(Number(body.voice.seconds) || 0))),
+        bytes: file.bytes.length,
+      };
+    }
+  }
+
   // عند التعديل تُمسح صور الصفحة القديمة أولًا، فالمجموعة الجديدة هي الحقيقة.
   // صور الضيوف لا تُمسح معها: هي ليست من نموذج التعديل، وضياعها بتعديل الاسم
   // خطأ. حذفها له زرّه.
@@ -222,7 +247,7 @@ const save = async (req, res, origin, existingId) => {
     id,
     createdAt: (previous && previous.createdAt) || now,
     updatedAt: now,
-    expiresAt: new Date(Date.now() + days * 86400000).toISOString(),
+    expiresAt: new Date((opensOn ? new Date(opensOn).getTime() : Date.now()) + days * 86400000).toISOString(),
     days,
     // الصفحة الجديدة تُولد مسودة: تُرى بالمعاينة، ولا يفتحها أحد غير صاحبها
     // حتى ينشرها. التعديل يحفظ حالة الصفحة كما هي.
@@ -239,6 +264,8 @@ const save = async (req, res, origin, existingId) => {
     photoExt,
     guestAlbum,
     reviewGuestPhotos,
+    opensOn,
+    voice,
   };
   await writeRecord(record);
 

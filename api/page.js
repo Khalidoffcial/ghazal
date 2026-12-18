@@ -38,6 +38,11 @@ const publicView = (record) => ({
   // بلا الحقلين تبقى كما كانت: ألبوم مفتوح، وبمراجعة.
   guestAlbum: record.guestAlbum !== false,
   reviewGuestPhotos: record.reviewGuestPhotos !== false,
+  // رسالة صوتية من صاحب الصفحة: تُعزف وحدها، ولها مكانها في أول الصفحة.
+  voice: record.voice && record.voice.path ? { url: `/api/page?audio=${encodeURIComponent(record.voice.path)}`, seconds: record.voice.seconds || 0 } : null,
+  // الصفحة تُفتح في يوم محدّد: قبل اليوم ده مفيش محتوى خالص.
+  opensOn: record.opensOn || "",
+  sealed: false,
 });
 
 export default async function handler(req, res) {
@@ -131,6 +136,16 @@ export default async function handler(req, res) {
     if (new Date(record.expiresAt).getTime() <= Date.now()) {
       await purge(id);
       return json(res, 410, { ok: false, error: "expired" });
+    }
+    // مقفولة لحد يوم الفتح: الرد ما فيهوش اسم ولا رسالة ولا صورة ولا ألبوم.
+    const opensAt = record.opensOn ? new Date(record.opensOn).getTime() : 0;
+    if (opensAt && Date.now() < opensAt) {
+      return json(res, 200, {
+        id: record.id,
+        sealed: true,
+        opensOn: record.opensOn,
+        expiresAt: record.expiresAt,
+      });
     }
     return json(res, 200, publicView(record));
   } catch (error) {

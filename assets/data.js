@@ -315,6 +315,7 @@ export const DEMO_PAGES = {
   katb_ketab: "hyH9GNwazyDeEK6T",
   wedding: "mtpgDu5KtRYwVxqD",
   success: "ahbUVUDJsXK9ek3D",
+  sealed: "",
 };
 
 export const demoUrl = (occasionId) => `/p/${DEMO_PAGES[occasionId] || DEMO_PAGES.love}`;

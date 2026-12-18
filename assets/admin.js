@@ -361,6 +361,23 @@ const formHtml = () => `
       </div>
 
       <div class="lv-field">
+        <span>رسالة صوتية منك</span>
+        <div class="lv-voice-field">
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" id="f-voice-record">سجّل بصوتك</button>
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" id="f-voice-stop" hidden>وقّف</button>
+          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" id="f-voice-drop" hidden>امسح</button>
+          <span class="lv-field__count" id="f-voice-note">حتى ٩٠ ثانية. تُسمع في أول صفحة الضيف، ولوحدها من غير الموسيقى.</span>
+        </div>
+        <audio id="f-voice-preview" controls hidden style="width:100%;margin-top:8px"></audio>
+      </div>
+
+      <div class="lv-field">
+        <span>الصفحة تفتح في يوم</span>
+        <input type="date" id="f-opens" value="${esc(state.form.opensOn ? state.form.opensOn.slice(0, 10) : "")}" />
+        <span class="lv-field__count">لو حدّدت يومًا، الضيف يلاقي هدية مقفولة لحد اليوم ده، وتفتح لوحدها. الأجل يُحسب من يوم الفتح.</span>
+      </div>
+
+      <div class="lv-field">
         <span>إيميل صاحب الصفحة (للتنبيهات)</span>
         <input dir="ltr" type="email" id="f-notify" placeholder="name@example.com" value="${esc(state.form.notifyEmail || "")}" />
         <span class="lv-field__count">يوصل عليه إشعار لما ضيف يأكّد حضوره أو يرفع صورة. الضيف ما بيوصلوش أي حاجة.</span>
@@ -642,6 +659,134 @@ const wireForm = () => {
     });
   }
 
+  // ---------------------------------------------------------- الرسالة الصوتية
+  // تسجيل من ميكروفون الموبايل نفسه، ومعاينة قبل الحفظ، وحد ٩٠ ثانية.
+  const voiceRecord = document.getElementById("f-voice-record");
+  const voiceStop = document.getElementById("f-voice-stop");
+  const voiceDrop = document.getElementById("f-voice-drop");
+  const voiceNote = document.getElementById("f-voice-note");
+  const voicePreview = document.getElementById("f-voice-preview");
+  let recorder = null;
+  let recorderChunks = [];
+  let recorderStream = null;
+  let recordStarted = 0;
+  let recordTimer = null;
+  let discardTake = false;
+
+  const showVoice = () => {
+    const has = Boolean(state.form.voice && state.form.voice.path);
+    if (voiceDrop) voiceDrop.hidden = !has;
+    if (voiceRecord) voiceRecord.textContent = has ? "سجّل من جديد" : "سجّل بصوتك";
+    if (voicePreview) {
+      voicePreview.hidden = !has;
+      if (has) voicePreview.src = `/api/page?audio=${encodeURIComponent(state.form.voice.path)}`;
+    }
+    if (has && voiceNote) {
+      const seconds = Math.round(state.form.voice.seconds || 0);
+      voiceNote.textContent = `مسجّلة: ${seconds} ثانية. الضيف يسمعها في أول الصفحة، والموسيقى تتنحّى وهي شغالة.`;
+    }
+  };
+
+  const stopTracks = () => {
+    if (recorderStream) recorderStream.getTracks().forEach((track) => track.stop());
+    recorderStream = null;
+  };
+
+  const startRecording = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      if (voiceNote) voiceNote.textContent = "المتصفح ده مش بيسجّل صوت. جرّب من كروم أو سفاري على الموبايل.";
+      return;
+    }
+    if (voiceNote) voiceNote.textContent = "بنطلب إذن الميكروفون…";
+    try {
+      recorderStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      if (voiceNote) voiceNote.textContent = "من غير إذن الميكروفون مفيش تسجيل. اسمح بالميكروفون من إعدادات المتصفح وجرّب تاني.";
+      return;
+    }
+    recorderChunks = [];
+    discardTake = false;
+    try {
+      recorder = new MediaRecorder(recorderStream);
+    } catch (error) {
+      stopTracks();
+      if (voiceNote) voiceNote.textContent = "تعذّر بدء التسجيل على المتصفح ده.";
+      return;
+    }
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data && event.data.size) recorderChunks.push(event.data);
+    });
+    recorder.addEventListener("stop", async () => {
+      stopTracks();
+      if (recordTimer) clearInterval(recordTimer);
+      recordTimer = null;
+      if (voiceStop) voiceStop.hidden = true;
+      if (voiceRecord) voiceRecord.hidden = false;
+      const seconds = Math.round((Date.now() - recordStarted) / 1000);
+      if (discardTake) {
+        if (voiceNote) voiceNote.textContent = "اتلغى التسجيل.";
+        return;
+      }
+      const blob = new Blob(recorderChunks, { type: recorderChunks[0] ? recorderChunks[0].type : "audio/webm" });
+      if (!blob.size) {
+        if (voiceNote) voiceNote.textContent = "التسجيل طلع فاضي. جرّب تاني.";
+        return;
+      }
+      if (blob.size > 2_500_000) {
+        if (voiceNote) voiceNote.textContent = "التسجيل طويل. خلّيه أقصر من ٩٠ ثانية.";
+        return;
+      }
+      if (voiceNote) voiceNote.textContent = "بنرفع التسجيل…";
+      try {
+        const response = await fetch("/api/audio", {
+          method: "POST",
+          headers: { "x-ghazal-key": state.key, "content-type": blob.type || "application/octet-stream" },
+          body: blob,
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || !data.ok) {
+          if (voiceNote) voiceNote.textContent = (data && data.message) || "تعذّر رفع التسجيل.";
+          return;
+        }
+        state.form.voice = { path: data.path, seconds: Math.min(seconds, 90) };
+        showVoice();
+      } catch (error) {
+        if (voiceNote) voiceNote.textContent = "الشبكة قطعت. جرّب تاني.";
+      }
+    });
+    recordStarted = Date.now();
+    recorder.start();
+    if (voiceRecord) voiceRecord.hidden = true;
+    if (voiceStop) voiceStop.hidden = false;
+    if (voiceNote) voiceNote.textContent = "بنسجّل… ٠ ثانية";
+    recordTimer = setInterval(() => {
+      const seconds = Math.round((Date.now() - recordStarted) / 1000);
+      if (voiceNote) voiceNote.textContent = `بنسجّل… ${seconds} ثانية`;
+      if (seconds >= 90 && recorder && recorder.state === "recording") recorder.stop();
+    }, 500);
+  };
+
+  if (voiceRecord) voiceRecord.addEventListener("click", startRecording);
+  if (voiceStop)
+    voiceStop.addEventListener("click", () => {
+      if (recorder && recorder.state === "recording") recorder.stop();
+    });
+  if (voiceDrop)
+    voiceDrop.addEventListener("click", () => {
+      state.form.voice = null;
+      if (voiceNote) voiceNote.textContent = "امسحت. تقدر تسجّل واحدة تانية.";
+      showVoice();
+    });
+  showVoice();
+
+  const opensInput = document.getElementById("f-opens");
+  if (opensInput) {
+    opensInput.addEventListener("change", () => {
+      // اليوم يتحوّل للحظة كاملة بتوقيت جهاز صاحب الصفحة، لا بتوقيت الخادم.
+      state.form.opensOn = opensInput.value ? new Date(`${opensInput.value}T00:00:00`).toISOString() : "";
+    });
+  }
+
   document.getElementById("f-thumbs").addEventListener("click", (event) => {
     const button = event.target.closest("[data-drop]");
     if (!button) return;
@@ -700,6 +845,8 @@ const resetForm = () => {
     notifyEmail: "",
     guestAlbum: true,
     reviewGuestPhotos: false,
+    voice: null,
+    opensOn: "",
   };
   renderStudio();
 };
@@ -789,6 +936,8 @@ const save = async (event) => {
     notifyEmail: String(form.notifyEmail || "").trim(),
     guestAlbum: form.guestAlbum !== false,
     reviewGuestPhotos: form.reviewGuestPhotos === true,
+    voice: form.voice || null,
+    opensOn: form.opensOn || "",
     data: {
       customer: form.customer,
       from: form.from,
@@ -1084,6 +1233,8 @@ const startEdit = async (page) => {
     days: page.days || 180,
     guestAlbum: page.guestAlbum !== false,
     reviewGuestPhotos: page.reviewGuestPhotos === true,
+    voice: page.voice || null,
+    opensOn: page.opensOn || "",
     notifyEmail: page.notifyEmail || "",
   };
   const loaded = [];
