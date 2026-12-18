@@ -234,7 +234,9 @@ const knownFirst = () => {
 // رفض المصادقة يُعرف من نصّ الخطأ: 401/403، أو «Access denied»، أو توكن غير
 // صالح. ما عدا ذلك فشل عادي (حجم، نوع، شبكة) لا يعني أن التوكن مرفوض.
 const isAuthError = (error) =>
-  /401|403|unauthor|invalid|access denied|forbidden/i.test(String((error && error.message) || error || ""));
+  /401|403|unauthor|invalid|access denied|forbidden|suspended/i.test(
+    String((error && error.message) || error || "")
+  );
 
 const withAuth = async (run) => {
   const modes = knownFirst();
@@ -488,7 +490,8 @@ const blobStore = {
             };
           }
         } catch (error) {
-          if (isAuthError(error)) throw error;
+          // التوقف أو الرفض ما يتحوّلش إلى «الملف مش موجود».
+          if (isAuthError(error) || /suspended/i.test(String((error && error.message) || ""))) throw error;
         }
       }
       return null;
@@ -724,7 +727,8 @@ const viaStore = (method) => async (...args) => {
     blobDown = false;
     return result;
   } catch (error) {
-    if (!looksSuspended(error)) throw error;
+    const dead = looksSuspended(error) || (error && error.code === "no_auth");
+    if (!dead) throw error;
     blobDown = true;
     // GitHub هو المخزن الثاني. Firestore يفضل في الكود ومش مستخدم، جاهز لو
     // اتفعّل يومًا ما.
