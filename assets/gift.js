@@ -11,6 +11,7 @@
 // ==========================================================================
 
 import { DEMO, OCCASION, TRACK } from "./data.js";
+import { mountShare } from "./share.js";
 
 const esc = (value) =>
   String(value == null ? "" : value).replace(/[&<>"']/g, (character) => {
@@ -281,6 +282,13 @@ export const mountGift = (container, payload, options = {}) => {
           <span class="lv-amp" aria-hidden="true"></span>
           <span class="lv-names__one">${esc(data.to)}</span>
         </h1>
+        ${
+          data.grade
+            ? `<p class="lv-grade"><span class="lv-grade__star" aria-hidden="true">✦</span><b>${esc(
+                data.grade
+              )}</b><span class="lv-grade__star" aria-hidden="true">✦</span></p>`
+            : ""
+        }
         ${dateLine && !invitation ? `<p class="lv-cover__date">${esc(dateLine)}</p>` : ""}
         ${
           preview
@@ -308,6 +316,7 @@ export const mountGift = (container, payload, options = {}) => {
           <p class="lv-close__to">من ${esc(data.from)} إلى ${esc(data.to)}</p>
           <span class="lv-heart" aria-hidden="true"></span>
         </section>
+        ${preview ? "" : '<div class="lv-share-mount"></div>'}
         ${musicButton}
         <div class="lv-scroll-cue" aria-hidden="true"><span></span></div>
       </div>
@@ -326,6 +335,93 @@ export const mountGift = (container, payload, options = {}) => {
     node.textContent = line;
     messageBox.appendChild(node);
   });
+
+  // ------------------------------------------------------------ الكتابة الحيّة
+  // الرسالة تُكتب حرفًا حرفًا حيث تكون الرسالة هي الموضوع: الرسائل والمعايدات
+  // والنجاح. ولا في الدعوات: الضيف في دعوة يقرأ بسرعة. والنص كامل محجوز في
+  // مكانه من أول لحظة، فلا يقفز التنسيق مع كل حرف.
+  const typesItself = !preview && !calm && !invitation && paragraphs.length > 0;
+  if (typesItself) {
+    const items = Array.from(messageBox.querySelectorAll(".lv-para")).map((node) => {
+      const text = node.textContent;
+      node.textContent = "";
+      node.classList.add("lv-para--type");
+      const ghost = document.createElement("span");
+      ghost.className = "lv-para__ghost";
+      ghost.textContent = text;
+      const live = document.createElement("span");
+      live.className = "lv-para__live";
+      node.append(ghost, live);
+      return { live, text };
+    });
+
+    const caret = document.createElement("i");
+    caret.className = "lv-caret";
+    caret.setAttribute("aria-hidden", "true");
+
+    let index = 0;
+    let position = 0;
+    let carry = 0;
+    let last = 0;
+    let done = false;
+    let started = false;
+    const SPEED = 24;
+
+    const finish = () => {
+      if (done) return;
+      done = true;
+      caret.remove();
+      items.forEach((item) => {
+        item.live.textContent = item.text;
+      });
+    };
+
+    const step = (now) => {
+      if (done) return;
+      if (!last) last = now;
+      carry += now - last;
+      last = now;
+      while (carry >= SPEED && index < items.length) {
+        carry -= SPEED;
+        const item = items[index];
+        position += 1;
+        item.live.textContent = item.text.slice(0, position);
+        if (index === 0 || item.live.querySelector(".lv-caret") !== caret) item.live.appendChild(caret);
+        if (position >= item.text.length) {
+          index += 1;
+          position = 0;
+        }
+      }
+      if (index < items.length) requestAnimationFrame(step);
+      else finish();
+    };
+
+    const start = () => {
+      if (started) return;
+      started = true;
+      items[0].live.appendChild(caret);
+      requestAnimationFrame(step);
+    };
+
+    // اللمس يخلّص الرسالة كلها: محدش يستنى نص مكتوب.
+    messageBox.addEventListener("click", finish);
+    messageBox.addEventListener("touchstart", finish, { passive: true });
+
+    if ("IntersectionObserver" in window) {
+      const watcher = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            watcher.disconnect();
+            start();
+          }
+        },
+        { threshold: 0.35 }
+      );
+      watcher.observe(messageBox);
+    } else {
+      start();
+    }
+  }
 
   const body = container.querySelector(".lv-body");
   const cover = container.querySelector(".lv-cover");
@@ -546,6 +642,24 @@ export const mountGift = (container, payload, options = {}) => {
   }
 
   // ----------------------------------------------------------------- الصور
+  // المشاركة: زرّ واحد يفتح ورقة المشاركة الأصلية، وصورتان من تصميم الصفحة.
+  const shareMount = container.querySelector(".lv-share-mount");
+  if (shareMount && pageId && !preview) {
+    const occasionInfo = OCCASION(data.occasion);
+    mountShare(shareMount, {
+      page: {
+        url: `${location.origin}/p/${pageId}`,
+        title: `${data.from} و${data.to} — غزل`,
+        shareText: `${occasionInfo.label} من ${data.from} لـ${data.to}`,
+        names: `${data.from} و${data.to}`,
+        occasion: occasionInfo.label,
+        dateLine: data.grade || dateLine,
+        photo: allPhotos[0] || "",
+      },
+      node: container.querySelector(".lv"),
+    });
+  }
+
   const photoNodes = Array.from(container.querySelectorAll("[data-photo]"));
   let lightbox = null;
   const closeBox = () => {

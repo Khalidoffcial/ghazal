@@ -103,6 +103,7 @@ const cleanData = (raw, tier) => {
       occasion: occasion.id,
       layout: occasion.layout,
       venue: has("venue") ? str(data.venue, FIELDS.venue.max) : "",
+      grade: has("grade") ? str(data.grade, FIELDS.grade.max) : "",
       eventDate: has("eventDate") && /^\d{4}-\d{2}-\d{2}$/.test(String(data.eventDate || "")) ? String(data.eventDate) : "",
       eventTime: has("eventTime") ? str(data.eventTime, FIELDS.eventTime.max) : "",
       mapUrl,

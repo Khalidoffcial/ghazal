@@ -159,6 +159,16 @@ export const OCCASIONS = [
     hint: "بلا مكان ولا خريطة.",
   },
   {
+    id: "success",
+    label: "نجاح",
+    line: "مبروك يا {to}",
+    closing: "وعقبال اللي بعده",
+    sign: "من",
+    layout: "letter",
+    fields: ["grade"],
+    hint: "اكتب السنة أو الصف اللي عدّاه، وصورة أو صورتان.",
+  },
+  {
     id: "newborn",
     label: "مولود جديد",
     line: "ألف مبروك المولود",
@@ -207,6 +217,7 @@ export const OCCASION = (id) => OCCASIONS.find((item) => item.id === id) || OCCA
 
 // حقول المناسبة: الاسم على الشاشة، والحد الأقصى لما يُكتب فيه.
 export const FIELDS = {
+  grade: { label: "السنة أو الصف", placeholder: "الثالث الثانوي", max: 60 },
   venue: { label: "المكان", placeholder: "قاعة النيل — الزمالك", max: 120 },
   eventDate: { label: "التاريخ", type: "date", max: 10 },
   eventTime: { label: "الوقت", placeholder: "٨ مساءً", max: 40 },

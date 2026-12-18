@@ -3056,3 +3056,130 @@ body[data-mode="card"] {
     print-color-adjust: exact;
   }
 }
+
+/* ==========================================================================
+   النجاح، والكتابة الحيّة، والمشاركة
+   ========================================================================== */
+
+/* سطر النجاح: الصف أو السنة اللي عدّاها، في إطار ذهبي خفيف. */
+.lv-grade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  color: var(--lv-gold);
+}
+
+.lv-grade b {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--lv-ink);
+  letter-spacing: 0.01em;
+}
+
+.lv-grade__star {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+/* الكتابة الحيّة: النص كامل محجوز في مكانه، والمكتوب يظهر فوقه، فلا يقفز شيء. */
+.lv-para--type {
+  position: relative;
+}
+
+.lv-para__ghost {
+  visibility: hidden;
+}
+
+.lv-para__live {
+  position: absolute;
+  inset: 0;
+}
+
+.lv-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.95em;
+  margin-inline-start: 2px;
+  background: var(--lv-gold);
+  vertical-align: -0.12em;
+  animation: lv-blink 1.1s steps(2, start) infinite;
+}
+
+@keyframes lv-blink {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* المشاركة */
+.lv-share {
+  margin: 28px auto 10px;
+  max-width: 360px;
+  padding: 18px 16px 20px;
+  border: 1px solid var(--lv-line);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.lv-share__label {
+  margin: 0 0 10px;
+  color: var(--lv-gold);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.lv-share__label--second {
+  margin-top: 20px;
+}
+
+.lv-share__main {
+  width: 100%;
+}
+
+.lv-share__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lv-share__alt {
+  padding: 8px 15px;
+  border: 1px solid var(--lv-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lv-ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lv-share__alt:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.lv-share__note {
+  margin: 10px 0 0;
+  color: var(--lv-soft);
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-caret {
+    animation: none;
+  }
+}
