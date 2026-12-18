@@ -548,6 +548,9 @@ const blobStore = {
 // للمتصفح. ولو GHAZAL_STORE_KEY موجود، المحتوى يتخزّن مشفّرًا (AES-256-GCM)
 // فما يكونش مقروءًا حتى لو المستودع نفسه اتفتح.
 const githubRepo = () => readEnv("GHAZAL_GITHUB_REPO") || "";
+// فرع منفصل عن فرع الكود: الكتابة فيه ما تشغّلش أي نشر، والمحتوى ما يدخلش
+// حزمة الموقع أبدًا.
+const githubBranch = () => readEnv("GHAZAL_GITHUB_BRANCH") || "data";
 const githubToken = () => readEnv("GHAZAL_GITHUB_TOKEN") || readEnvRaw("GHAZAL_GITHUB_TOKEN") || "";
 export const githubReady = () => Boolean(githubRepo() && githubToken());
 
@@ -558,10 +561,11 @@ const ghHeaders = () => ({
   "user-agent": "ghazal-store",
 });
 
-const ghUrl = (pathname) => {
+const ghUrl = (pathname, withRef = false) => {
   const [owner, repo] = githubRepo().split("/");
   const clean = String(pathname).replace(/^\/+/, "");
-  return `https://api.github.com/repos/${owner}/${repo}/contents/${clean}`;
+  const base = `https://api.github.com/repos/${owner}/${repo}/contents/${clean}`;
+  return withRef ? `${base}?ref=${encodeURIComponent(githubBranch())}` : base;
 };
 
 const storeKey = () => readEnv("GHAZAL_STORE_KEY") || "";
@@ -608,7 +612,7 @@ const ghFetch = async (url, init = {}) => {
 };
 
 const ghMeta = async (pathname) => {
-  const response = await ghFetch(ghUrl(pathname));
+  const response = await ghFetch(ghUrl(pathname, true));
   if (response.status === 404) return null;
   if (!response.ok) return null;
   const data = await response.json().catch(() => null);
@@ -625,6 +629,7 @@ export const githubStore = {
       body: JSON.stringify({
         message: `store: ${pathname}`,
         content: payload.toString("base64"),
+        branch: githubBranch(),
         ...(existing ? { sha: existing.sha } : {}),
       }),
     });
@@ -636,7 +641,7 @@ export const githubStore = {
   },
 
   async get(pathname) {
-    const response = await ghFetch(ghUrl(pathname));
+    const response = await ghFetch(ghUrl(pathname, true));
     if (response.status === 404) return null;
     if (!response.ok) {
       const failure = new Error(`github_get_${response.status}`);
@@ -650,7 +655,7 @@ export const githubStore = {
 
   async list(prefix) {
     const clean = String(prefix).replace(/^\/+/, "").replace(/\/$/, "");
-    const response = await ghFetch(ghUrl(clean));
+    const response = await ghFetch(ghUrl(clean, true));
     if (response.status === 404) return [];
     if (!response.ok) {
       const failure = new Error(`github_list_${response.status}`);
@@ -669,7 +674,7 @@ export const githubStore = {
       const response = await ghFetch(ghUrl(pathname), {
         method: "DELETE",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: `remove: ${pathname}`, sha: meta.sha }),
+        body: JSON.stringify({ message: `remove: ${pathname}`, sha: meta.sha, branch: githubBranch() }),
       });
       if (!response.ok && response.status !== 404) {
         const failure = new Error(`github_delete_${response.status}`);
