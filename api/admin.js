@@ -40,7 +40,7 @@ import {
 } from "./_lib.js";
 import { DURATION, FIELDS, HARD_MAX_MESSAGE, HARD_MAX_PHOTOS, OCCASION, OCCASIONS, occasionModes, THEMES, TIER, TRACK } from "../assets/data.js";
 
-const MAX_PHOTO_BYTES = 1_500_000;
+const MAX_PHOTO_BYTES = 700_000;
 
 const decodePhoto = (value) => {
   const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
@@ -174,7 +174,7 @@ const save = async (req, res, origin, existingId) => {
   for (const item of rawPhotos) {
     const decoded = decodePhoto(item && item.dataUrl);
     if (!decoded) {
-      return json(res, 400, { ok: false, error: "bad_photo", message: "صورة غير مقروءة أو أكبر من الحدّ." });
+      return json(res, 400, { ok: false, error: "bad_photo", message: "صورة غير مقروءة أو أكبر من ٧٠٠ كيلو. صغّرها وجرّب تاني." });
     }
     uploads.push(decoded);
   }

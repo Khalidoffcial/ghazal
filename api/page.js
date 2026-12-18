@@ -157,6 +157,13 @@ export default async function handler(req, res) {
   } catch (error) {
     const code = (error && error.code) || "failed";
     console.error("[page]", code, String((error && error.message) || error));
+    if (code === "storage_unavailable") {
+      return json(res, 503, {
+        ok: false,
+        error: "unavailable",
+        message: "الصفحة غير متاحة مؤقتًا: المخزن متوقف الآن. جرّب بعد شوية.",
+      });
+    }
     return json(res, 502, { ok: false, error: code === "blob_sdk_missing" ? "storage_off" : "failed" });
   }
 }

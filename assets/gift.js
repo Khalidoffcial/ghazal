@@ -978,6 +978,10 @@ const start = async () => {
       container.innerHTML = gate("انتهت هذه الصفحة", "انتهت المدة اللي اختارها صاحبها، فتُقفل وتُحذف صورها.");
       return;
     }
+    if (response.status === 503) {
+      container.innerHTML = gate("الصفحة غير متاحة دلوقتي", "المخزن اللي فيه الصفحات متوقف مؤقتًا. جرّب بعد شوية، الصفحة زي ما هي.");
+      return;
+    }
     if (!response.ok) {
       container.innerHTML = gate("لا توجد صفحة بهذا الرابط", "الرابط قد يكون ناقصًا، أو أُغلق بطلب من صاحبه.");
       return;

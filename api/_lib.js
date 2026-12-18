@@ -18,7 +18,8 @@ export const TTL_DAYS = 180;
 export const PREFIX = "pages/";
 export const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export const ID_PATTERN = /^[A-Za-z0-9_-]{16,40}$/;
-export const MAX_PHOTO_BYTES = 1_500_000;
+// ٧٠٠ كيلو = نحو ٩٣٣ كيلو base64، تحت حدّ المستند الواحد بمية كيلو أمانًا.
+export const MAX_PHOTO_BYTES = 700_000;
 export const PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 // العنوان يُقرأ من الطلب نفسه، فيعمل المشروع على أي نطاق: vercel.app الافتراضي،
@@ -277,7 +278,173 @@ const blobSdk = async () => {
 // الوضع يُقرأ من أول ردّ للمخزن: خاص إن أمكن، وإلا عام على مسار عشوائي.
 let accessMode = "";
 
-export const storage = {
+// ------------------------------------------------------- Firestore (احتياطي مجاني)
+//
+// مخزن Vercel Blob ممكن يتوقف (حصة الخطة). ده بديل مجاني على نفس مشروع Firebase
+// اللي بيستخدمه المشروع التاني: كل ملف مستند واحد، ومحتواه base64، ومعه نوعه.
+// الواجهة هي نفسها storage.put/get/list/remove، فما فوقها لا يعرف من أين يأتي
+// الملف.
+//
+// المصادقة: حساب خدمة في متغيّر بيئة (FIREBASE_SERVICE_ACCOUNT) بصيغة JSON كما
+// ينزّله Firebase. لا يُحفظ في المستودع ولا يُطبع. ولو مش موجود، المسار يعلن
+// نفسه غير مهيّأ بدل ما يفشل بغموض.
+const firebaseCreds = () => {
+  const raw = readEnvRaw("FIREBASE_SERVICE_ACCOUNT") || readEnvRaw("GHAZAL_FIREBASE_KEY") || "";
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.client_email || !parsed.private_key) return null;
+    return parsed;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const firestoreReady = () => Boolean(firebaseCreds());
+
+const b64url = (input) =>
+  Buffer.from(input)
+    .toString("base64")
+    .replace(/=+$/, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
+let fsToken = { value: "", expires: 0 };
+
+const firestoreToken = async () => {
+  const now = Math.floor(Date.now() / 1000);
+  if (fsToken.value && fsToken.expires - 60 > now) return fsToken.value;
+  const creds = firebaseCreds();
+  if (!creds) {
+    const failure = new Error("firestore_no_credentials");
+    failure.code = "firestore_no_credentials";
+    throw failure;
+  }
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(
+    JSON.stringify({
+      iss: creds.client_email,
+      scope: "https://www.googleapis.com/auth/datastore",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(`${header}.${claims}`);
+  const signature = b64url(signer.sign(creds.private_key));
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${header}.${claims}.${signature}`,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || !data.access_token) {
+    const failure = new Error("firestore_auth_failed");
+    failure.code = "firestore_auth_failed";
+    throw failure;
+  }
+  fsToken = { value: data.access_token, expires: now + Number(data.expires_in || 3600) };
+  return fsToken.value;
+};
+
+const FS_ROOT = "ghazalFiles";
+
+// معرّف المستند: المسار نفسه، بلا شرطة مائلة (ممنوعة في معرّفات Firestore).
+const docId = (pathname) => b64url(String(pathname));
+const fsUrl = (project, rest) => `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${rest}`;
+
+const fsFetch = async (path, init = {}) => {
+  const creds = firebaseCreds();
+  if (!creds) {
+    const failure = new Error("firestore_no_credentials");
+    failure.code = "firestore_no_credentials";
+    throw failure;
+  }
+  const token = await firestoreToken();
+  const response = await fetch(fsUrl(creds.project_id, path), {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init.headers || {}) },
+  });
+  return response;
+};
+
+const fsDocToFile = (doc) => {
+  const fields = (doc && doc.fields) || {};
+  if (!fields.data || !fields.data.stringValue) return null;
+  return {
+    bytes: Buffer.from(fields.data.stringValue, "base64"),
+    contentType: (fields.type && fields.type.stringValue) || "application/octet-stream",
+  };
+};
+
+export const firestoreStore = {
+  async put(pathname, body, contentType) {
+    const payload = {
+      fields: {
+        path: { stringValue: String(pathname) },
+        type: { stringValue: contentType || "application/octet-stream" },
+        data: { stringValue: Buffer.from(body).toString("base64") },
+        updatedAt: { timestampValue: new Date().toISOString() },
+      },
+    };
+    const response = await fsFetch(`${FS_ROOT}/${docId(pathname)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const failure = new Error(`firestore_put_${response.status}`);
+      failure.code = "firestore_put_failed";
+      throw failure;
+    }
+  },
+
+  async get(pathname) {
+    const response = await fsFetch(`${FS_ROOT}/${docId(pathname)}`);
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      const failure = new Error(`firestore_get_${response.status}`);
+      failure.code = "firestore_get_failed";
+      throw failure;
+    }
+    return fsDocToFile(await response.json().catch(() => null));
+  },
+
+  async list(prefix) {
+    const out = [];
+    let pageToken = "";
+    for (let page = 0; page < 10; page += 1) {
+      const query = `pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+      const response = await fsFetch(`${FS_ROOT}?${query}`);
+      if (!response.ok) {
+        const failure = new Error(`firestore_list_${response.status}`);
+        failure.code = "firestore_list_failed";
+        throw failure;
+      }
+      const data = await response.json().catch(() => ({}));
+      for (const doc of data.documents || []) {
+        const path = doc.fields && doc.fields.path && doc.fields.path.stringValue;
+        if (path && String(path).startsWith(prefix)) out.push({ pathname: path });
+      }
+      pageToken = data.nextPageToken || "";
+      if (!pageToken) break;
+    }
+    return out;
+  },
+
+  async remove(pathnames) {
+    for (const pathname of pathnames) {
+      const response = await fsFetch(`${FS_ROOT}/${docId(pathname)}`, { method: "DELETE" });
+      if (!response.ok && response.status !== 404) {
+        const failure = new Error(`firestore_delete_${response.status}`);
+        failure.code = "firestore_delete_failed";
+        throw failure;
+      }
+    }
+  },
+};
+
+const blobStore = {
   async put(pathname, body, contentType) {
     if (localDir()) {
       const target = path.join(localDir(), pathname);
@@ -372,6 +539,54 @@ export const storage = {
       await del(pathnames, { ...auth });
     });
   },
+};
+
+// ------------------------------------------------------------------ الواجهة
+//
+// Blob أولًا، وFirestore لو Blob اترفض أو اتوقف. والقرار عند التشغيل لا عند
+// النشر: لو Blob رجع، الصفحة تستخدمه تاني من غير نشر جديد.
+let blobDown = false;
+
+export const storageState = () => ({
+  mode: localDir() ? "local" : blobDown && firestoreReady() ? "firestore" : blobDown ? "down" : "blob",
+  blobDown,
+  firestore: firestoreReady(),
+});
+
+const looksSuspended = (error) => {
+  const text = String((error && error.message) || error || "");
+  return /suspended|quota|exceeded|access denied|401|403|payment/i.test(text);
+};
+
+const unavailable = () => {
+  const failure = new Error("storage_unavailable");
+  failure.code = "storage_unavailable";
+  return failure;
+};
+
+const viaStore = (method) => async (...args) => {
+  if (localDir()) return blobStore[method](...args);
+  try {
+    const result = await blobStore[method](...args);
+    blobDown = false;
+    return result;
+  } catch (error) {
+    if (!looksSuspended(error)) throw error;
+    blobDown = true;
+    if (!firestoreReady()) throw unavailable();
+    const result = await firestoreStore[method](...args);
+    // Blob متوقف وFirestore ما فيهوش الملف: الصفحة مش موجودة عندنا الآن، لا
+    // أنها غير موجودة أصلًا. القارئ يفرّق بين الحالتين.
+    if (result === null && method === "get") throw unavailable();
+    return result;
+  }
+};
+
+export const storage = {
+  put: viaStore("put"),
+  get: viaStore("get"),
+  list: viaStore("list"),
+  remove: viaStore("remove"),
 };
 
 export const storageMode = () => (localDir() ? "local" : accessMode || "unknown");
@@ -482,7 +697,9 @@ export const sniffAudio = (buffer) => {
 // صور الضيوف: تُرفع إلى مجلد الصفحة نفسها (فتُحذف معها)، وتبقى «معلّقة» حتى
 // يوافق صاحبها، ولا يراها أحد قبل الموافقة.
 export const GUEST_MAX = 15;
-export const GUEST_BYTES = 1_200_000;
+// ٦٠٠ كيلو: الصورة تُحفظ مستندًا واحدًا في Firestore، وحدّ المستند ١ ميجا
+// (base64 يزوّد الثلث تقريبًا)، فأي صورة أكبر كانت هتكسر الصفحة.
+export const GUEST_BYTES = 600_000;
 export const guestDir = (id) => `${PREFIX}${id}/guest/`;
 export const guestPath = (id, key, ext) => `${guestDir(id)}${key}.${ext}`;
 export const guestMetaPath = (id, key) => `${guestDir(id)}${key}.json`;
