@@ -674,7 +674,7 @@ export const githubStore = {
     const tree = (data && data.tree) || [];
     const clean = String(prefix).replace(/^\/+/, "");
     return tree
-      .filter((item) => item && item.type === "file" && String(item.path).startsWith(clean))
+      .filter((item) => item && item.type === "blob" && String(item.path).startsWith(clean))
       .map((item) => ({ pathname: item.path }));
   },
 
