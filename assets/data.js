@@ -341,7 +341,7 @@ export const DEMO_PAGES = {
   wedding: "mtpgDu5KtRYwVxqD",
   success: "ahbUVUDJsXK9ek3D",
   sealed: "S3hrtRpKo9SFTrxr",
-  congrats: "",
+  congrats: "qJqAQhVVQ94SAx8q",
 };
 
 export const demoUrl = (occasionId) => `/p/${DEMO_PAGES[occasionId] || DEMO_PAGES.love}`;
