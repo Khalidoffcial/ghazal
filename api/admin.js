@@ -22,6 +22,9 @@ import {
   purge,
   readRsvps,
   readNotices,
+  blessingDir,
+  blessingPath,
+  BLESSING_PAGE_MAX,
   guestDir,
   guestPath,
   guestMetaPath,
@@ -132,6 +135,7 @@ const adminRow = (record, origin) => ({
   reviewGuestPhotos: record.reviewGuestPhotos !== false,
   opensOn: record.opensOn || "",
   voice: record.voice || null,
+  blessings: record.blessings || "off",
 });
 
 const save = async (req, res, origin, existingId) => {
@@ -198,6 +202,16 @@ const save = async (req, res, origin, existingId) => {
   };
   const guestAlbum = flag(body.guestAlbum, previous ? previous.guestAlbum !== false : true);
   const reviewGuestPhotos = flag(body.reviewGuestPhotos, previous ? previous.reviewGuestPhotos !== false : false);
+
+  // لوحة التهنئة: مقفولة / تظهر على طول / بمراجعة. الافتراضي للمناسبات اللي
+  // ليها لوحة هو المراجعة، لأن أول من يكتب فيها ممكن يكون غريب.
+  const wallDefault = cleaned && cleaned.data && OCCASION(cleaned.data.occasion).blessings ? "review" : "off";
+  const wallRaw = str(body.blessings, 10);
+  const blessingsMode = ["off", "open", "review"].includes(wallRaw)
+    ? wallRaw
+    : previous && ["off", "open", "review"].includes(previous.blessings)
+    ? previous.blessings
+    : wallDefault;
 
   // يوم الفتح: يُقرأ لحظة كاملة كما حسبها متصفح صاحب الصفحة، فتُفتح في يومه هو
   // لا في يوم الخادم. والأجل يُحسب من يوم الفتح، فلا تنتهي قبل أن تُفتح.
@@ -266,6 +280,7 @@ const save = async (req, res, origin, existingId) => {
     reviewGuestPhotos,
     opensOn,
     voice,
+    blessings: blessingsMode,
   };
   await writeRecord(record);
 
@@ -542,6 +557,53 @@ export default async function handler(req, res) {
       const next = { ...record, guestPhotos: (record.guestPhotos || []).filter((row) => row.slot !== slot) };
       await writeRecord(next);
       return json(res, 200, { ok: true, removed: slot, approved: next.guestPhotos.length });
+    }
+
+    // ------------------------------------------------------ لوحة التهنئة
+    if (action === "blessings") {
+      const id = str(body.id, 40);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const rows = await storage.list(blessingDir(id));
+      const items = [];
+      for (const row of rows) {
+        if (!row.pathname.endsWith(".json")) continue;
+        const file = await storage.get(row.pathname);
+        if (!file) continue;
+        try {
+          const item = JSON.parse(file.bytes.toString("utf8"));
+          items.push({ key: item.key, name: item.name || "", text: item.text || "", at: item.at || "", approved: Boolean(item.approved) });
+        } catch (error) {
+          /* كلمة تالفة لا تُسقط القائمة */
+        }
+      }
+      items.sort((left, right) => String(right.at).localeCompare(String(left.at)));
+      return json(res, 200, {
+        ok: true,
+        mode: record.blessings || "off",
+        items,
+        pending: items.filter((item) => !item.approved).length,
+        approved: items.filter((item) => item.approved).length,
+        limit: BLESSING_PAGE_MAX,
+      });
+    }
+
+    if (action === "approveBlessing" || action === "deleteBlessing") {
+      const id = str(body.id, 40);
+      const key = str(body.blessingKey, 24);
+      if (!ID_PATTERN.test(id) || !/^[A-Za-z0-9_-]{8,24}$/.test(key)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      const file = await storage.get(blessingPath(id, key));
+      if (!file) return json(res, 404, { ok: false, error: "not_found" });
+      if (action === "deleteBlessing") {
+        await storage.remove([blessingPath(id, key)]);
+        return json(res, 200, { ok: true, removed: key });
+      }
+      const item = JSON.parse(file.bytes.toString("utf8"));
+      await storage.put(blessingPath(id, key), Buffer.from(JSON.stringify({ ...item, approved: true }), "utf8"), "application/json");
+      return json(res, 200, { ok: true, approved: key });
     }
 
     if (action === "photo") {

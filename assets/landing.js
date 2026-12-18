@@ -48,6 +48,12 @@ fill(
   ).join("")
 );
 
+// لوحة التهنئة كمثال حيّ: صفحة فرح.
+document.querySelectorAll("[data-wall-demo]").forEach((link) => {
+  link.href = demoUrl("wedding");
+  link.hidden = false;
+});
+
 // صفحة مقفولة كمثال حيّ على «تفتح في يوم».
 document.querySelectorAll("[data-sealed-demo]").forEach((link) => {
   if (!DEMO_PAGES.sealed) return;

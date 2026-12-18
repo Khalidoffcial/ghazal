@@ -465,6 +465,15 @@ export const sniffAudio = (buffer) => {
   return "";
 };
 
+// لوحة التهنئة: كلمات الضيوف. تُحفظ مع الصفحة فتُحذف معها، ونصّها يُقصّ ويُنقّى
+// من أي وسم قبل أن يُحفظ، ولا يُعرض إلا ما وافق عليه صاحب الصفحة (أو كله لو
+// اختار النشر الفوري).
+export const BLESSING_NAME_MAX = 40;
+export const BLESSING_TEXT_MAX = 200;
+export const BLESSING_PAGE_MAX = 80;
+export const blessingDir = (id) => `${PREFIX}${id}/blessings/`;
+export const blessingPath = (id, key) => `${blessingDir(id)}${key}.json`;
+
 // صور الضيوف: تُرفع إلى مجلد الصفحة نفسها (فتُحذف معها)، وتبقى «معلّقة» حتى
 // يوافق صاحبها، ولا يراها أحد قبل الموافقة.
 export const GUEST_MAX = 15;

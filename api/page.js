@@ -4,6 +4,7 @@
 // حيّة غير ملغاة وغير منتهية تُقرأ، وما عداها 410.
 import {
   assetUrl,
+  blessingDir,
   AUDIO_EXT_TYPES,
   AUDIO_PATTERN,
   configured,
@@ -44,6 +45,32 @@ const publicView = (record) => ({
   opensOn: record.opensOn || "",
   sealed: false,
 });
+
+// لوحة التهنئة: ما وافق عليه صاحب الصفحة، أو كل ما كُتب لو اختار النشر الفوري.
+const readBlessings = async (record) => {
+  const mode = record.blessings || "off";
+  if (mode === "off") return [];
+  try {
+    const rows = await storage.list(blessingDir(record.id));
+    const out = [];
+    for (const row of rows) {
+      if (!row.pathname.endsWith(".json")) continue;
+      const file = await storage.get(row.pathname);
+      if (!file) continue;
+      try {
+        const item = JSON.parse(file.bytes.toString("utf8"));
+        if (mode === "review" && !item.approved) continue;
+        out.push({ name: String(item.name || "").slice(0, 40), text: String(item.text || "").slice(0, 200), at: item.at || "" });
+      } catch (error) {
+        /* كلمة واحدة تالفة لا تُسقط اللوحة */
+      }
+    }
+    out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return out.slice(-80);
+  } catch (error) {
+    return [];
+  }
+};
 
 export default async function handler(req, res) {
   try {
@@ -130,7 +157,10 @@ export default async function handler(req, res) {
         await purge(id);
         return json(res, 410, { ok: false, error: "expired" });
       }
-      return json(res, 200, { ...publicView(record), preview: true });
+      const previewView = publicView(record);
+      previewView.blessingsMode = record.blessings || "off";
+      previewView.blessings = await readBlessings(record);
+      return json(res, 200, { ...previewView, preview: true });
     }
     if (record.status !== "live") return json(res, 410, { ok: false, error: "revoked" });
     if (new Date(record.expiresAt).getTime() <= Date.now()) {
@@ -147,7 +177,10 @@ export default async function handler(req, res) {
         expiresAt: record.expiresAt,
       });
     }
-    return json(res, 200, publicView(record));
+    const view = publicView(record);
+    view.blessingsMode = record.blessings || "off";
+    view.blessings = await readBlessings(record);
+    return json(res, 200, view);
   } catch (error) {
     const code = (error && error.code) || "failed";
     console.error("[page]", code, String((error && error.message) || error));
