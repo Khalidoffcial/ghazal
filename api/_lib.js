@@ -607,7 +607,7 @@ export const findRsvpByName = async (id, name) => {
 };
 
 export const removeRsvp = async (pathname) => {
-  if (!pathname || !/^rsvps\/[A-Za-z0-9_-]{16,40}\/(y|n)-[A-Za-z0-9_-]{8,24}-g\d+\.json$/.test(String(pathname))) return false;
+  if (!pathname || !/^rsvp\/[A-Za-z0-9_-]{16,40}\/(y|n)-[A-Za-z0-9_-]{8,24}-g\d+\.json$/.test(String(pathname))) return false;
   await storage.remove([String(pathname)]);
   return true;
 };
