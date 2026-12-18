@@ -659,17 +659,23 @@ export const githubStore = {
   },
 
   async list(prefix) {
-    const clean = String(prefix).replace(/^\/+/, "").replace(/\/$/, "");
-    const response = await ghFetch(ghUrl(clean, true));
-    if (response.status === 404) return [];
+    // شجرة الفرع كاملة في طلب واحد: مسار الصفحة جوه مجلد، و«contents» بيرجّع
+    // المجلدات لا الملفات اللي جواها.
+    const [owner, repo] = githubRepo().split("/");
+    const response = await ghFetch(
+      `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(githubBranch())}?recursive=1`
+    );
     if (!response.ok) {
       const failure = new Error(`github_list_${response.status}`);
       failure.code = "github_list_failed";
       throw failure;
     }
     const data = await response.json().catch(() => null);
-    if (!Array.isArray(data)) return [];
-    return data.filter((item) => item && item.type === "file").map((item) => ({ pathname: item.path }));
+    const tree = (data && data.tree) || [];
+    const clean = String(prefix).replace(/^\/+/, "");
+    return tree
+      .filter((item) => item && item.type === "file" && String(item.path).startsWith(clean))
+      .map((item) => ({ pathname: item.path }));
   },
 
   async remove(pathnames) {
