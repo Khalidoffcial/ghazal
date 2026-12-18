@@ -467,7 +467,7 @@ export const sniffAudio = (buffer) => {
 
 // صور الضيوف: تُرفع إلى مجلد الصفحة نفسها (فتُحذف معها)، وتبقى «معلّقة» حتى
 // يوافق صاحبها، ولا يراها أحد قبل الموافقة.
-export const GUEST_MAX = 30;
+export const GUEST_MAX = 15;
 export const GUEST_BYTES = 1_200_000;
 export const guestDir = (id) => `${PREFIX}${id}/guest/`;
 export const guestPath = (id, key, ext) => `${guestDir(id)}${key}.${ext}`;
