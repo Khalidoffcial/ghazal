@@ -158,6 +158,10 @@ export const tokenCandidates = () => {
       lead: lead(readEnvRaw(name)),
     });
   }
+  // التوكن اللي شكله توكن مخزن حقيقي (vercel_blob_rw) قبل أي قيمة غريبة:
+  // قيمة بطول ١٠٢ من عائلة تانية اترفضت من المخزن، فمايجوزش تتفضّل عليها.
+  const rank = (item) => (item.family === "vercel_blob_rw" ? 0 : item.family === "vercel" ? 1 : 2);
+  out.sort((left, right) => rank(left) - rank(right) || left.length - right.length);
   return out;
 };
 
@@ -214,13 +218,22 @@ export const blobToken = () => {
 };
 
 let workingLabel = "";
+// الأوضاع التي رفضها المخزن صراحةً: لا تُجرَّب تاني في نفس النسخة، فلا تسبق
+// الطريق الشغّال ولا تعيد المحاولة على توكن مرفوض.
+const rejectedLabels = new Set();
+export const rejectedAuth = () => Array.from(rejectedLabels);
 
 const knownFirst = () => {
-  const modes = authModes();
+  const modes = authModes().filter((mode) => !rejectedLabels.has(mode.label));
   if (!workingLabel) return modes;
   const known = modes.find((mode) => mode.label === workingLabel);
   return known ? [known, ...modes.filter((mode) => mode !== known)] : modes;
 };
+
+// رفض المصادقة يُعرف من نصّ الخطأ: 401/403، أو «Access denied»، أو توكن غير
+// صالح. ما عدا ذلك فشل عادي (حجم، نوع، شبكة) لا يعني أن التوكن مرفوض.
+const isAuthError = (error) =>
+  /401|403|unauthor|invalid|access denied|forbidden/i.test(String((error && error.message) || error || ""));
 
 const withAuth = async (run) => {
   const modes = knownFirst();
@@ -237,6 +250,7 @@ const withAuth = async (run) => {
       return result;
     } catch (error) {
       last = error;
+      if (isAuthError(error)) rejectedLabels.add(mode.label);
     }
   }
   throw last;
@@ -279,7 +293,7 @@ export const storage = {
         accessMode = "private";
       } catch (error) {
         // فشل المصادقة يعني تجربة الطريق التالي، لا التحويل إلى مخزن عام.
-        if (/401|403|unauthor|invalid/i.test(String((error && error.message) || ""))) throw error;
+        if (isAuthError(error)) throw error;
         await put(pathname, body, { ...options, access: "public" });
         accessMode = "public";
       }
@@ -307,7 +321,7 @@ export const storage = {
             };
           }
         } catch (error) {
-          if (/401|403|unauthor|invalid/i.test(String((error && error.message) || ""))) throw error;
+          if (isAuthError(error)) throw error;
         }
       }
       return null;
