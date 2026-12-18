@@ -242,7 +242,7 @@ export const mountShare = (container, options) => {
   const facebook = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
 
   container.innerHTML = `
-    <section class="lv-share lv-reveal" id="lv-share">
+    <section class="lv-share" id="lv-share">
       <p class="lv-share__label">شارك الصفحة</p>
       <button class="lv-btn lv-share__main" type="button" id="lv-share-open">شارك من موبايلك</button>
       <div class="lv-share__row">
