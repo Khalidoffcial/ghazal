@@ -243,12 +243,14 @@ const save = async (req, res, origin, existingId) => {
     slots = (previous && previous.photos) || [];
     photoExt = (previous && previous.photoExt) || {};
   } else {
-    for (let index = 0; index < uploads.length; index += 1) {
+    // كل صور الصفحة في كتابة واحدة: كوميت واحد بدل كوميت لكل صورة.
+    const batch = uploads.map((upload, index) => {
       const slot = `p${index + 1}`;
-      await storage.put(photoPath(id, slot, uploads[index].ext), uploads[index].buffer, uploads[index].contentType);
       slots.push(slot);
-      photoExt[slot] = uploads[index].ext;
-    }
+      photoExt[slot] = upload.ext;
+      return { pathname: photoPath(id, slot, upload.ext), body: upload.buffer, contentType: upload.contentType };
+    });
+    if (batch.length) await storage.putMany(batch);
     if (existingId) {
       const oldSlots = (previous && previous.photos) || [];
       const oldExt = (previous && previous.photoExt) || {};

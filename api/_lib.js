@@ -678,6 +678,71 @@ export const githubStore = {
       .map((item) => ({ pathname: item.path }));
   },
 
+  // كتابة دفعة واحدة في كوميت واحد: عشر صور = كوميت واحد بدل عشر.
+  async putMany(items) {
+    if (!items.length) return;
+    const [owner, repo] = githubRepo().split("/");
+    const branch = githubBranch();
+    const api = `https://api.github.com/repos/${owner}/${repo}/git`;
+    const ref = await ghFetch(`${api}/ref/heads/${branch}`);
+    if (!ref.ok) {
+      const failure = new Error("github_ref_failed");
+      failure.code = "github_ref_failed";
+      throw failure;
+    }
+    const headSha = (await ref.json()).object.sha;
+    const head = await ghFetch(`${api}/commits/${headSha}`);
+    const baseTree = head.ok ? (await head.json()).tree.sha : null;
+    const tree = [];
+    for (const item of items) {
+      const blob = await ghFetch(`${api}/blobs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ content: seal(Buffer.from(item.body)).toString("base64"), encoding: "base64" }),
+      });
+      if (!blob.ok) {
+        const failure = new Error("github_blob_failed");
+        failure.code = "github_blob_failed";
+        throw failure;
+      }
+      tree.push({ path: String(item.pathname).replace(/^\/+/, ""), mode: "100644", type: "blob", sha: (await blob.json()).sha });
+    }
+    const treeRes = await ghFetch(`${api}/trees`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ base_tree: baseTree, tree }),
+    });
+    if (!treeRes.ok) {
+      const failure = new Error("github_tree_failed");
+      failure.code = "github_tree_failed";
+      throw failure;
+    }
+    const commitRes = await ghFetch(`${api}/commits`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: `store: ${items.length} file${items.length === 1 ? "" : "s"}`,
+        tree: (await treeRes.json()).sha,
+        parents: [headSha],
+      }),
+    });
+    if (!commitRes.ok) {
+      const failure = new Error("github_commit_failed");
+      failure.code = "github_commit_failed";
+      throw failure;
+    }
+    const moved = await ghFetch(`${api}/refs/heads/${branch}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sha: (await commitRes.json()).sha }),
+    });
+    if (!moved.ok) {
+      const failure = new Error("github_move_failed");
+      failure.code = "github_move_failed";
+      throw failure;
+    }
+  },
+
   async remove(pathnames) {
     for (const pathname of pathnames) {
       const meta = await ghMeta(pathname);
@@ -735,7 +800,10 @@ const viaStore = (method) => async (...args) => {
     blobDown = false;
     return result;
   } catch (error) {
-    const dead = looksSuspended(error) || (error && error.code === "no_auth");
+    // SDK مش متسطّب أو المخزن متوقف أو مرفوض: التلاتة معناهم إن Blob مش مسار
+    // شغّال، فنكمّل على اللي بعده بدل ما نقف.
+    const dead =
+      looksSuspended(error) || (error && (error.code === "no_auth" || error.code === "blob_sdk_missing"));
     if (!dead) throw error;
     blobDown = true;
     // GitHub هو المخزن الثاني. Firestore يفضل في الكود ومش مستخدم، جاهز لو
@@ -756,6 +824,27 @@ const viaStore = (method) => async (...args) => {
 
 export const storage = {
   put: viaStore("put"),
+  // دفعة واحدة لو المخزن بيدعمها، وإلا كتابة واحدة واحدة.
+  putMany: async (items) => {
+    if (localDir()) {
+      for (const item of items) await blobStore.put(item.pathname, item.body, item.contentType);
+      return;
+    }
+    try {
+      await blobStore.put(items[0].pathname, items[0].body, items[0].contentType);
+      blobDown = false;
+      for (const item of items.slice(1)) await blobStore.put(item.pathname, item.body, item.contentType);
+      return;
+    } catch (error) {
+      const dead =
+        looksSuspended(error) || (error && (error.code === "no_auth" || error.code === "blob_sdk_missing"));
+      if (!dead) throw error;
+      blobDown = true;
+      if (githubReady() && githubStore.putMany) return githubStore.putMany(items);
+      if (!firestoreReady()) throw unavailable();
+      for (const item of items) await firestoreStore.put(item.pathname, item.body, item.contentType);
+    }
+  },
   get: viaStore("get"),
   list: viaStore("list"),
   remove: viaStore("remove"),
