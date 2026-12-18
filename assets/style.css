@@ -3342,3 +3342,25 @@ body[data-mode="card"] {
 .lv-feat__link:hover {
   text-decoration: underline;
 }
+
+.lv-thumb__row {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+}
+
+.lv-thumb__row button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}

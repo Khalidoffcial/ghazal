@@ -445,8 +445,8 @@ export const AUDIO_TYPES = {
   "audio/x-wav": "wav",
   "audio/wave": "wav",
 };
-export const AUDIO_EXT_TYPES = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav" };
-export const AUDIO_PATTERN = /^music\/[A-Za-z0-9_-]{16,40}\/song\.(mp3|m4a|ogg|wav)$/;
+export const AUDIO_EXT_TYPES = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", webm: "audio/webm" };
+export const AUDIO_PATTERN = /^music\/[A-Za-z0-9_-]{16,40}\/(song|voice)\.(mp3|m4a|ogg|wav|webm)$/;
 export const audioPath = (id, ext) => `${AUDIO_PREFIX}${id}/song.${ext}`;
 export const audioUrl = (pathname) => `/api/page?audio=${encodeURIComponent(pathname)}`;
 export const audioDir = (pathname) => String(pathname).slice(0, String(pathname).lastIndexOf("/") + 1);
@@ -460,12 +460,14 @@ export const sniffAudio = (buffer) => {
   if (head.subarray(4, 8).toString("latin1") === "ftyp") return "m4a";
   if (head.subarray(0, 4).toString("latin1") === "OggS") return "ogg";
   if (head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WAVE") return "wav";
+  // تسجيل المتصفح: كروم وأندرويد يخرجان WebM، وسفاري يخرج MP4 (يُقرأ أعلاه).
+  if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return "webm";
   return "";
 };
 
 // صور الضيوف: تُرفع إلى مجلد الصفحة نفسها (فتُحذف معها)، وتبقى «معلّقة» حتى
 // يوافق صاحبها، ولا يراها أحد قبل الموافقة.
-export const GUEST_MAX = 24;
+export const GUEST_MAX = 30;
 export const GUEST_BYTES = 1_200_000;
 export const guestDir = (id) => `${PREFIX}${id}/guest/`;
 export const guestPath = (id, key, ext) => `${guestDir(id)}${key}.${ext}`;

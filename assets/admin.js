@@ -110,12 +110,34 @@ const shrink = async (file, { max = 1280, quality = 0.82 } = {}) => {
   return canvas.toDataURL("image/jpeg", quality);
 };
 
+// ميزانية الصور: الطلب كله يروح للخادم في جسم واحد، وسقف Vercel ٤٫٥ ميجا.
+// فالميزانية تُقسم على عدد الصور: صفحة فيها ٣٠ صورة بتاخد صورًا أصغر، وصفحة
+// فيها ٣ بتاخد صورًا أكبر وأوضح. النتيجة: ٣٠ صورة تفضل خفيفة على الموبايل.
 const BUDGET = 3_100_000;
+const PER_PHOTO_MAX = 220_000;
+
+const fitToBudget = async (file, budget) => {
+  let dataUrl = await shrink(file, { max: 1280, quality: 0.8 });
+  if (dataUrl.length <= budget) return dataUrl;
+  dataUrl = await shrink(file, { max: 1024, quality: 0.72 });
+  if (dataUrl.length <= budget) return dataUrl;
+  let quality = 0.66;
+  while (dataUrl.length > budget && quality > 0.36) {
+    dataUrl = await shrink(file, { max: 900, quality });
+    quality -= 0.08;
+  }
+  return dataUrl;
+};
 
 const prepare = async (files, room) => {
   const picked = Array.from(files).slice(0, room);
   const out = [];
-  for (const file of picked) out.push({ name: file.name || "photo", dataUrl: await shrink(file) });
+  const perPhoto = Math.min(PER_PHOTO_MAX, Math.floor(BUDGET / Math.max(1, picked.length)));
+  for (let index = 0; index < picked.length; index += 1) {
+    out.push({ name: picked[index].name || "photo", dataUrl: await fitToBudget(picked[index], perPhoto) });
+    const noteEl = document.getElementById("f-file-note");
+    if (noteEl && picked.length > 1) noteEl.textContent = `بنجهّز الصور… ${index + 1} من ${picked.length}`;
+  }
   let total = out.reduce((sum, item) => sum + item.dataUrl.length, 0);
   let quality = 0.72;
   while (total > BUDGET && quality > 0.4) {
@@ -446,7 +468,13 @@ const sync = () => {
     thumbs.innerHTML = state.photos
       .map(
         (photo, index) =>
-          `<div class="lv-thumb"><img src="${photo.dataUrl}" alt="" /><button type="button" data-drop="${index}" aria-label="احذف الصورة">×</button></div>`
+          `<div class="lv-thumb"><img src="${photo.dataUrl}" alt="" />
+            <span class="lv-thumb__row">
+              <button type="button" data-move="${index}:-1" aria-label="قدّم الصورة">›</button>
+              <button type="button" data-move="${index}:1" aria-label="أخّر الصورة">‹</button>
+              <button type="button" data-drop="${index}" aria-label="احذف الصورة">×</button>
+            </span>
+          </div>`
       )
       .join("");
   }
@@ -707,7 +735,11 @@ const wireForm = () => {
     recorderChunks = [];
     discardTake = false;
     try {
-      recorder = new MediaRecorder(recorderStream);
+      // سفاري يسجّل MP4، وكروم وأندرويد WebM. نطلب الصيغة المدعومة أولًا.
+      const preferred = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(
+        (type) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(type)
+      );
+      recorder = preferred ? new MediaRecorder(recorderStream, { mimeType: preferred }) : new MediaRecorder(recorderStream);
     } catch (error) {
       stopTracks();
       if (voiceNote) voiceNote.textContent = "تعذّر بدء التسجيل على المتصفح ده.";
@@ -788,6 +820,16 @@ const wireForm = () => {
   }
 
   document.getElementById("f-thumbs").addEventListener("click", (event) => {
+    const move = event.target.closest("[data-move]");
+    if (move) {
+      const [from, step] = String(move.getAttribute("data-move")).split(":").map(Number);
+      const to = from + step;
+      if (to < 0 || to >= state.photos.length) return;
+      const [item] = state.photos.splice(from, 1);
+      state.photos.splice(to, 0, item);
+      sync();
+      return;
+    }
     const button = event.target.closest("[data-drop]");
     if (!button) return;
     state.photos.splice(Number(button.getAttribute("data-drop")), 1);
