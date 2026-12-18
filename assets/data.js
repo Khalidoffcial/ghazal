@@ -330,18 +330,18 @@ export const DEMO = {
 // وتتكتب الرسالة، ويجرّب تأكيد الحضور والألبوم فعلًا. معرّفاتها هنا وحدها،
 // واللاندنج تقرأ منها.
 export const DEMO_PAGES = {
-  love: "KV22WT46izAV4nT2",
-  birthday: "rSKWW4MU9yySR9MA",
-  anniversary: "XTVS5w3zfeEGJpRW",
-  valentine: "6ufWVxaDCrjz5aKk",
-  eid: "v6byiVHdsNsbhWHM",
-  newborn: "wBtyGdHEEaajeE8r",
-  engagement: "AzebwhF58cHTp6Ry",
-  katb_ketab: "hyH9GNwazyDeEK6T",
-  wedding: "mtpgDu5KtRYwVxqD",
-  success: "ahbUVUDJsXK9ek3D",
-  sealed: "S3hrtRpKo9SFTrxr",
-  congrats: "qJqAQhVVQ94SAx8q",
+  love: "9VYXQRHYYs6aA2Kx",
+  birthday: "s5aDQVnJ9dXm7JCP",
+  anniversary: "2XW8mu84hQebJW3j",
+  valentine: "uejCoJ7nrMJBG9DH",
+  eid: "vu2tcCACVDsPA57s",
+  newborn: "RcF5KzDcGjdhtS7K",
+  engagement: "feUBQ8wETK2KY32g",
+  katb_ketab: "SyamAufgQvBPvikk",
+  wedding: "RwW2qfnAtQKDyevN",
+  success: "Rqvo4ydcur8V592u",
+  sealed: "QCSscgU8698wEFPT",
+  congrats: "nHzRZhr3bTecheqh",
 };
 
 export const demoUrl = (occasionId) => `/p/${DEMO_PAGES[occasionId] || DEMO_PAGES.love}`;

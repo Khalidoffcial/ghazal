@@ -48,6 +48,12 @@ fill(
   ).join("")
 );
 
+// دعوة فرح كمثال حيّ على الوضع الأول.
+document.querySelectorAll("[data-invite-demo]").forEach((link) => {
+  link.href = demoUrl("wedding");
+  link.hidden = false;
+});
+
 // تهنئة فرح كمثال حيّ على الوضع التاني.
 document.querySelectorAll("[data-congrats-demo]").forEach((link) => {
   if (!DEMO_PAGES.congrats) return;
