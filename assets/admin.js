@@ -160,6 +160,7 @@ const state = {
   phase: "boot",
   pages: [],
   photos: [],
+  photosDirty: false,
   editing: "",
   form: {
     tier: "music",
@@ -632,6 +633,9 @@ const wireForm = () => {
     const button = event.target.closest("[data-mode]");
     if (!button) return;
     state.form.mode = button.getAttribute("data-mode");
+    document.querySelectorAll("#f-mode [data-mode]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item === button));
+    });
     // لو المناسبة الحالية مش مدعومة في الوضع الجديد، نختار أول مناسبة تدعمه.
     const allowed = OCCASIONS.filter((item) => occasionModes(item).includes(state.form.mode));
     if (!allowed.some((item) => item.id === state.form.occasion) && allowed.length) {
@@ -661,6 +665,11 @@ const wireForm = () => {
     const button = event.target.closest("[data-album]");
     if (!button) return;
     state.form.guestAlbum = button.getAttribute("data-album") === "on";
+    document.querySelectorAll("#f-album [data-album]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item === button));
+    });
+    const reviewWrap = document.getElementById("f-review-wrap");
+    if (reviewWrap) reviewWrap.hidden = state.form.guestAlbum === false;
     sync();
   });
 
@@ -668,6 +677,9 @@ const wireForm = () => {
     const button = event.target.closest("[data-review]");
     if (!button) return;
     state.form.reviewGuestPhotos = button.getAttribute("data-review") === "on";
+    document.querySelectorAll("#f-review [data-review]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item === button));
+    });
     sync();
   });
 
@@ -858,6 +870,7 @@ const wireForm = () => {
       if (to < 0 || to >= state.photos.length) return;
       const [item] = state.photos.splice(from, 1);
       state.photos.splice(to, 0, item);
+      state.photosDirty = true;
       sync();
       return;
     }
@@ -882,6 +895,7 @@ const wireForm = () => {
     clearNote();
     try {
       const added = await prepare(files, room);
+      if (added.length) state.photosDirty = true;
       state.photos = state.photos.concat(added).slice(0, current.photos);
       sync();
     } catch (error) {
@@ -896,6 +910,7 @@ const wireForm = () => {
 const resetForm = () => {
   state.editing = "";
   state.photos = [];
+  state.photosDirty = false;
   state.form = {
     tier: "music",
     customer: "",
@@ -914,7 +929,7 @@ const resetForm = () => {
     musicPath: "",
     musicName: "",
     musicBytes: 0,
-    days: 180,
+    days: DURATIONS[0].days,
     notifyEmail: "",
     guestAlbum: true,
     reviewGuestPhotos: false,
@@ -1005,7 +1020,7 @@ const save = async (event) => {
   const payload = {
     id: state.editing || undefined,
     tier: form.tier,
-    days: Number(form.days) || 180,
+    days: Number(form.days) || DURATIONS[0].days,
     notifyEmail: String(form.notifyEmail || "").trim(),
     guestAlbum: form.guestAlbum !== false,
     reviewGuestPhotos: form.reviewGuestPhotos === true,
@@ -1021,9 +1036,15 @@ const save = async (event) => {
       eventTime: form.eventTime,
       venue: form.venue,
       mapUrl: form.mapUrl,
+      grade: form.grade || "",
       message: form.message,
       theme: current.themes < THEMES.length ? "rose" : form.theme,
     },
+    // تعديل بلا لمس الصور: ما نبعتهاش أصلًا، فلا تُمسح صورة لم تُقرأ.
+    photos:
+      state.editing && !state.photosDirty
+        ? null
+        : state.photos.map((photo) => ({ name: photo.name, dataUrl: photo.dataUrl })),
     music:
       form.musicKind === "track"
         ? { kind: "track", track: form.track }
@@ -1105,10 +1126,13 @@ const guestsHtml = (data) => {
         <span class="lv-guest__state">${entry.attending === "yes" ? "جاي" : "مش هقدر"}</span>
         ${entry.blessing ? `<p class="lv-guest__note">${esc(entry.blessing)}</p>` : ""}
         <time class="lv-guest__time">${esc(stamp(entry.at))}</time>
+        <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="delrsvp" data-path="${esc(
+          entry.path || ""
+        )}">احذف</button>
       </li>`
     )
     .join("");
-  return `<p class="lv-guests__head"><b>${data.yes}</b> جاي · <b>${data.no}</b> معتذر · ${data.total} ردّ</p>
+  return `<p class="lv-guests__head"><b>${data.people != null ? data.people : data.yes}</b> شخص جاي · <b>${data.no}</b> معتذر · ${data.total} ردّ</p>
     <ul class="lv-guests__list">${rows}</ul>
     <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="copy-guests">انسخ الأسماء</button>`;
 };
@@ -1293,6 +1317,7 @@ const startEdit = async (page) => {
     eventTime: page.data.eventTime || "",
     venue: page.data.venue || "",
     mapUrl: page.data.mapUrl || "",
+    grade: page.data.grade || "",
     message: page.data.message || "",
     theme: page.data.theme || "rose",
     musicKind: page.music
@@ -1305,7 +1330,7 @@ const startEdit = async (page) => {
     musicPath: (page.music && page.music.path) || "",
     musicName: (page.music && page.music.name) || "",
     musicBytes: (page.music && page.music.bytes) || 0,
-    days: page.days || 180,
+    days: page.days || DURATIONS[0].days,
     guestAlbum: page.guestAlbum !== false,
     reviewGuestPhotos: page.reviewGuestPhotos === true,
     voice: page.voice || null,
@@ -1313,6 +1338,7 @@ const startEdit = async (page) => {
     notifyEmail: page.notifyEmail || "",
   };
   const loaded = [];
+  const missing = [];
   for (const slot of page.photos) {
     try {
       const response = await fetch(`${API}?a=photo`, {
@@ -1328,11 +1354,20 @@ const startEdit = async (page) => {
         reader.readAsDataURL(blob);
       });
       if (dataUrl) loaded.push({ name: slot, dataUrl });
+      else missing.push(slot);
     } catch (error) {
-      /* الصورة لم تُقرأ: تبقى خارج التعديل */
+      missing.push(slot);
     }
   }
+  // صورة واحدة لم تُقرأ = النموذج ناقص. الحفظ من نموذج ناقص معناه حذف صور،
+  // فنرفض فتح التعديل بدل ما نضحّي بصورة.
+  if (missing.length) {
+    state.editing = "";
+    note("تعذّر تحميل صور الصفحة كلها. ما فتحناش التعديل عشان ما نمسحش صورة بالغلط — جرّب تاني.", "bad");
+    return;
+  }
   state.photos = loaded;
+  state.photosDirty = false;
   renderStudio();
   note("الصفحة محمّلة في النموذج. احفظ لتصبح التعديلات على الرابط نفسه.", "ok");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1471,6 +1506,22 @@ document.addEventListener("click", async (event) => {
       return;
     }
     box.innerHTML = guestsHtml(data);
+    return;
+  }
+  if (act === "delrsvp") {
+    const box = row.querySelector("[data-guests]");
+    const pathname = button.getAttribute("data-path");
+    if (!pathname) return;
+    if (!window.confirm("تحذف التأكيد ده؟")) return;
+    button.disabled = true;
+    const { ok, data } = await call("deleteRsvp", { id, rsvpPath: pathname });
+    if (!ok) {
+      button.disabled = false;
+      note(data.message || "تعذّر الحذف.", "bad");
+      return;
+    }
+    if (box) box.innerHTML = guestsHtml(data);
+    note("التأكيد اتحذف.", "ok");
     return;
   }
   if (act === "copy-guests") {

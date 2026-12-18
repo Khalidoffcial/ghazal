@@ -19,8 +19,11 @@ import {
   PHOTO_TYPES,
   photoPath,
   probeStorage,
+  rejectedAuth,
   purge,
   readRsvps,
+  removeRsvp,
+  rsvpCounts,
   readNotices,
   guestDir,
   guestPath,
@@ -160,8 +163,11 @@ const save = async (req, res, origin, existingId) => {
     });
   }
 
-  const rawPhotos = Array.isArray(body.photos) ? body.photos : [];
-  if (rawPhotos.length > tier.photos || rawPhotos.length > HARD_MAX_PHOTOS) {
+  // الصور لا تُلمس إن لم يرسلها النموذج: التعديل الذي لم يمسّ الصور لا يجوز أن
+  // يحذف صورة لأن قراءتها فشلت في المتصفح.
+  const photosGiven = Array.isArray(body.photos);
+  const rawPhotos = photosGiven ? body.photos : [];
+  if (photosGiven && (rawPhotos.length > tier.photos || rawPhotos.length > HARD_MAX_PHOTOS)) {
     return json(res, 400, { ok: false, error: "photos", message: `طابق «${tier.name}» يقبل ${tier.photos} صور.` });
   }
   const uploads = [];
@@ -229,23 +235,29 @@ const save = async (req, res, origin, existingId) => {
     }
   }
 
-  // عند التعديل تُمسح صور الصفحة القديمة أولًا، فالمجموعة الجديدة هي الحقيقة.
-  // صور الضيوف لا تُمسح معها: هي ليست من نموذج التعديل، وضياعها بتعديل الاسم
-  // خطأ. حذفها له زرّه.
-  if (existingId) {
-    const oldSlots = (previous && previous.photos) || [];
-    const oldExt = (previous && previous.photoExt) || {};
-    const oldPaths = oldSlots.map((slot) => photoPath(id, slot, oldExt[slot])).filter(Boolean);
-    if (oldPaths.length) await storage.remove(oldPaths);
-  }
-
-  const photoExt = {};
-  const slots = [];
-  for (let index = 0; index < uploads.length; index += 1) {
-    const slot = `p${index + 1}`;
-    await storage.put(photoPath(id, slot, uploads[index].ext), uploads[index].buffer, uploads[index].contentType);
-    slots.push(slot);
-    photoExt[slot] = uploads[index].ext;
+  // صور الصفحة: لو النموذج بعت مجموعة جديدة، الجديدة هي الحقيقة وتُمسح الزائدة
+  // وحدها. ولو مابعتش (تعديل نص فقط)، القديمة تبقى كما هي بلا لمس.
+  let photoExt = {};
+  let slots = [];
+  if (existingId && !photosGiven) {
+    slots = (previous && previous.photos) || [];
+    photoExt = (previous && previous.photoExt) || {};
+  } else {
+    for (let index = 0; index < uploads.length; index += 1) {
+      const slot = `p${index + 1}`;
+      await storage.put(photoPath(id, slot, uploads[index].ext), uploads[index].buffer, uploads[index].contentType);
+      slots.push(slot);
+      photoExt[slot] = uploads[index].ext;
+    }
+    if (existingId) {
+      const oldSlots = (previous && previous.photos) || [];
+      const oldExt = (previous && previous.photoExt) || {};
+      const stale = oldSlots
+        .filter((slot) => Number(String(slot).slice(1)) > uploads.length)
+        .map((slot) => photoPath(id, slot, oldExt[slot]))
+        .filter(Boolean);
+      if (stale.length) await storage.remove(stale);
+    }
   }
 
   const now = new Date().toISOString();
@@ -304,13 +316,19 @@ export default async function handler(req, res) {
         // "storage" هنا يعني أن المخزن يعمل فعلًا، لا أن المتغيّر موجود. كان
         // الحقلان يتناقضان مع فحص الصحة لأن هذا كان يقيس الوجود وحده.
         const probe = await probeStorage();
+        // «المخزن يعمل» يعني أنه يُقرأ ويُكتب عليه فعليًا، لا أن فحص كتابة واحدًا
+        // نجح. فحص الكتابة بيفشل أحيانًا لثانية، ومش معناه إن المفتاح غلط.
+        const reachable = probe.ok || (probe.attempts || []).some((attempt) => attempt.ok);
         return json(res, 200, {
           ok: true,
           admin: Boolean(adminKey()),
           configured: configured(),
-          storage: probe.ok,
+          storage: reachable,
+          write: probe.ok,
+          writeError: probe.writeError || "",
           mode: probe.mode,
-          reason: probe.reason,
+          reason: reachable ? (probe.ok ? "" : "write_flaky") : probe.reason,
+          rejected: rejectedAuth(),
         });
       }
       return json(res, 400, { ok: false, error: "unknown_action" });
@@ -338,7 +356,8 @@ export default async function handler(req, res) {
     }
     // توكن موجود لكنه مرفوض: القول الصريح أفضل من رسالة عامة، ومعها نص ردّ المخزن.
     const probe = await probeStorage();
-    if (!probe.ok) {
+    const reachable = probe.ok || (probe.attempts || []).some((attempt) => attempt.ok);
+    if (!reachable) {
       const first = (probe.attempts || []).find((attempt) => attempt.error);
       return json(res, 503, {
         ok: false,
@@ -378,6 +397,19 @@ export default async function handler(req, res) {
         total: entries.length,
         entries,
       });
+    }
+
+    // حذف تأكيد حضور: صاحب الصفحة يمسح اسمًا أُضيف بالغلط أو بالتكرار.
+    if (action === "deleteRsvp") {
+      const id = str(body.id, 40);
+      const pathname = str(body.rsvpPath, 120);
+      if (!ID_PATTERN.test(id)) return json(res, 400, { ok: false, error: "bad_id" });
+      const record = await findRecord(id);
+      if (!record) return json(res, 404, { ok: false, error: "not_found" });
+      if (!String(pathname).startsWith(`rsvp/${id}/`)) return json(res, 400, { ok: false, error: "bad_path" });
+      const done = await removeRsvp(pathname);
+      if (!done) return json(res, 400, { ok: false, error: "bad_path" });
+      return json(res, 200, { ok: true, ...(await rsvpCounts(id)) });
     }
 
     if (action === "list") {

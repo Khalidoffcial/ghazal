@@ -24,10 +24,11 @@ import { OCCASION } from "../assets/data.js";
 
 const publicView = (record) => ({
   id: record.id,
+  // اسم الطالب للاستوديو وحده: الصفحة العامة ما تعرفهوش ولا تحتاجه.
   createdAt: record.createdAt,
   expiresAt: record.expiresAt,
   tier: record.tier,
-  data: record.data,
+  data: record.data ? { ...record.data, customer: undefined } : record.data,
   music: record.music || null,
   photos: (record.photos || []).map((slot) => assetUrl(photoPath(record.id, slot, record.photoExt[slot]))),
   // الصفحة تقول إن كانت تطلب تأكيد حضور، فلا يظهر زرّ دعوة في رسالة حب.
@@ -99,6 +100,10 @@ export default async function handler(req, res) {
       if (!isLive(record)) {
         if (record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now()) await purge(record.id);
         return json(res, 410, { ok: false, error: "closed" });
+      }
+      // صفحة مقفولة: صورها مقفولة معاها. الرابط وحده ما يفتحش هدية قبل يومها.
+      if (record.opensOn && Date.now() < new Date(record.opensOn).getTime()) {
+        return json(res, 403, { ok: false, error: "sealed" });
       }
       // الصورة يجب أن تكون في سجل هذه الصفحة نفسها، لا أي مسار في المخزن.
       const slots = [...(record.photos || []), ...(record.guestPhotos || []).map((item) => item.slot)];

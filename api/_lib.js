@@ -551,25 +551,65 @@ export const writeRecord = async (record) => {
 export const RSVP_PREFIX = "rsvp/";
 export const RSVP_MAX = 500;
 export const RSVP_NAME_MAX = 40;
-export const RSVP_NOTE_MAX = 300;
+export const RSVP_NOTE_MAX = 200;
 
 export const rsvpDir = (id) => `${RSVP_PREFIX}${id}/`;
-export const rsvpPath = (id, attending, key) => `${rsvpDir(id)}${attending === "yes" ? "y" : "n"}-${key}.json`;
+export const rsvpPath = (id, attending, key, guests = 1) => `${rsvpDir(id)}${attending === "yes" ? "y" : "n"}-${key}-g${Math.max(0, Math.min(10, Number(guests) || 0))}.json`;
 
+// العدّ من أسماء الملفات وحدها: كل ملف فيه عدد أفراده، فلا حاجة لقراءة محتوى
+// كل تأكيد. العدّ بالناس لا بالردود: «جاي مع ٣» يعني أربعة، واللي مش جاي صفر.
 export const rsvpCounts = async (id) => {
   const rows = await storage.list(rsvpDir(id));
   let yes = 0;
   let no = 0;
+  let people = 0;
   for (const row of rows) {
     const name = row.pathname.slice(row.pathname.lastIndexOf("/") + 1);
-    if (name.startsWith("y-")) yes += 1;
-    else if (name.startsWith("n-")) no += 1;
+    if (!name.endsWith(".json")) continue;
+    const match = /-g(\d+)\.json$/.exec(name);
+    const guests = match ? Number(match[1]) : 1;
+    if (name.startsWith("y-")) {
+      yes += 1;
+      people += Math.max(1, guests);
+    } else if (name.startsWith("n-")) {
+      no += 1;
+    }
   }
-  return { yes, no, total: yes + no };
+  return { yes, no, people, total: yes + no };
 };
 
-export const writeRsvp = async (id, entry) => {
-  await storage.put(rsvpPath(id, entry.attending, newId(12)), Buffer.from(JSON.stringify(entry), "utf8"), "application/json");
+export const writeRsvp = async (id, entry, key) => {
+  await storage.put(
+    rsvpPath(id, entry.attending, key || newId(12), entry.guests),
+    Buffer.from(JSON.stringify(entry), "utf8"),
+    "application/json"
+  );
+};
+
+// اسم واحد = تأكيد واحد: لو نفس الاسم رجع يعدّل، نستبدل تأكيده القديم.
+export const findRsvpByName = async (id, name) => {
+  const wanted = String(name || "").trim().replace(/\s+/g, " ");
+  const rows = await storage.list(rsvpDir(id));
+  for (const row of rows) {
+    if (!row.pathname.endsWith(".json")) continue;
+    try {
+      const file = await storage.get(row.pathname);
+      if (!file) continue;
+      const entry = JSON.parse(file.bytes.toString("utf8"));
+      if (String(entry.name || "").trim().replace(/\s+/g, " ") === wanted) {
+        return { entry, pathname: row.pathname };
+      }
+    } catch (error) {
+      /* تأكيد تالف لا يوقف البحث */
+    }
+  }
+  return null;
+};
+
+export const removeRsvp = async (pathname) => {
+  if (!pathname || !/^rsvps\/[A-Za-z0-9_-]{16,40}\/(y|n)-[A-Za-z0-9_-]{8,24}-g\d+\.json$/.test(String(pathname))) return false;
+  await storage.remove([String(pathname)]);
+  return true;
 };
 
 export const readRsvps = async (id) => {
@@ -584,7 +624,8 @@ export const readRsvps = async (id) => {
           if (!file) return null;
           const entry = JSON.parse(file.bytes.toString("utf8"));
           if (!entry || typeof entry !== "object") return null;
-          return entry;
+          // المسار يُرفق مع التأكيد، فالحذف يحتاجه ولا يُخمَّن من الاسم.
+          return { ...entry, path: row.pathname };
         } catch (error) {
           return null;
         }

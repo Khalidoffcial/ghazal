@@ -24,12 +24,27 @@ import {
   writeRecord,
 } from "./_lib.js";
 
+// النوع يُقرأ من أول بايتات الملف لا من نصّ الـdata URL: صورة مزعومة باسم jpeg
+// ونصّها «this is not a jpeg» تُرفض هنا، فلا تصل ألبوم أحد.
+const sniffImage = (buffer) => {
+  if (!buffer || buffer.length < 12) return "";
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return "png";
+  if (
+    buffer.subarray(0, 4).toString("latin1") === "RIFF" &&
+    buffer.subarray(8, 12).toString("latin1") === "WEBP"
+  )
+    return "webp";
+  return "";
+};
+
 const decodeImage = (value) => {
   const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ""));
   if (!match) return null;
   const buffer = Buffer.from(match[2], "base64");
   if (!buffer.length || buffer.length > GUEST_BYTES) return null;
-  const ext = match[1] === "jpeg" ? "jpg" : match[1];
+  const ext = sniffImage(buffer);
+  if (!ext) return null;
   return { buffer, ext };
 };
 

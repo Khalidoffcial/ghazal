@@ -538,7 +538,8 @@ export const mountGift = (container, payload, options = {}) => {
 
     const setCount = (counts) => {
       if (!counts || !countLine) return;
-      const total = Number(counts.yes || 0);
+      // العدّ بالناس: «جاي مع ٣» يعني أربعة، لا ردًّا واحدًا.
+      const total = Number(counts.people != null ? counts.people : counts.yes || 0);
       countLine.hidden = total === 0;
       if (total === 0) return;
       countLine.textContent =
@@ -702,7 +703,7 @@ export const mountGift = (container, payload, options = {}) => {
     let current = index;
     const show = (next) => {
       current = (next + allPhotos.length) % allPhotos.length;
-      lightbox.querySelector("img").src = photos[current];
+      lightbox.querySelector("img").src = allPhotos[current];
     };
     lightbox.querySelector(".lv-box__close").addEventListener("click", closeBox);
     lightbox.addEventListener("click", (event) => {
@@ -715,8 +716,12 @@ export const mountGift = (container, payload, options = {}) => {
     document.body.appendChild(lightbox);
     document.body.style.overflow = "hidden";
   };
-  photoNodes.forEach((node) => {
-    node.addEventListener("click", () => openBox(Number(node.getAttribute("data-photo")) || 0));
+  // التفويض على الحاوية: صورة تُضاف بعد التركيب (صورة ضيف نشرها فورًا) بتفتح
+  // برضه، لأن الربط مش مربوط بالعنصر وقت التركيب.
+  container.addEventListener("click", (event) => {
+    const node = event.target.closest("[data-photo]");
+    if (!node || !container.contains(node)) return;
+    openBox(Number(node.getAttribute("data-photo")) || 0);
   });
   window.addEventListener("keydown", (event) => {
     if (!lightbox) return;
