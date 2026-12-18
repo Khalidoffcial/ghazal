@@ -633,15 +633,15 @@ const wireForm = () => {
     const button = event.target.closest("[data-mode]");
     if (!button) return;
     state.form.mode = button.getAttribute("data-mode");
-    document.querySelectorAll("#f-mode [data-mode]").forEach((item) => {
-      item.setAttribute("aria-pressed", String(item === button));
-    });
+
     // لو المناسبة الحالية مش مدعومة في الوضع الجديد، نختار أول مناسبة تدعمه.
     const allowed = OCCASIONS.filter((item) => occasionModes(item).includes(state.form.mode));
     if (!allowed.some((item) => item.id === state.form.occasion) && allowed.length) {
       state.form.occasion = allowed[0].id;
     }
-    sync();
+    // إعادة رسم النموذج كله: قائمة المناسبات تُفلتر على الوضع، وحقول الدعوة
+    // تظهر أو تختفي. القيم محفوظة في state.form، فاللي كتبه ما يضيعش.
+    renderStudio();
   });
 
   document.getElementById("f-occasions").addEventListener("click", (event) => {
