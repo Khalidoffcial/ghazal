@@ -928,6 +928,21 @@ export const mountGift = (container, payload, options = {}) => {
 
 // ------------------------------------------------------------------ التشغيل
 
+// ------------------------------------------------------------------ المقفولة
+// قبل يوم الفتح: لا اسم ولا رسالة ولا صورة — بس إنها هدية وتفتح امتى.
+const sealedScreen = (opensOn) => {
+  const when = opensOn ? arabicDate(opensOn) : "";
+  return `
+    <div class="lv lv-sealed" data-theme="rose">
+      <div class="lv-sealed__box">
+        <span class="lv-sealed__lock" aria-hidden="true">✧</span>
+        <p class="lv-sealed__eyebrow">هدية مقفولة</p>
+        <h1 class="lv-sealed__title">تُفتح ${esc(when || "قريبًا")}</h1>
+        <p class="lv-sealed__note">صاحبها اختار يوم الفتح. لحد اليوم ده مفيش رسالة ولا صور ولا ألبوم — تفتح لوحدها في يومها.</p>
+      </div>
+    </div>`;
+};
+
 const start = async () => {
   const container = document.getElementById("gift");
   if (!container) return;
