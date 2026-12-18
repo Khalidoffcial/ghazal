@@ -196,34 +196,6 @@ export const mountGift = (container, payload, options = {}) => {
         </section>`
       : "";
 
-  // لوحة التهنئة: كلمات الناس، لا عدّ حضور. كارت لكل واحد، والاسم فوق الكلمة.
-  const blessings = Array.isArray(payload && payload.blessings) ? payload.blessings : [];
-  const wallMode = (payload && payload.blessingsMode) || "off";
-  const wallOpen = wallMode !== "off" && !preview;
-  const wallCards = blessings
-    .map(
-      (item) => `<figure class="lv-wish">
-        <blockquote class="lv-wish__text">${esc(item.text)}</blockquote>
-        <figcaption class="lv-wish__name">${esc(item.name)}</figcaption>
-      </figure>`
-    )
-    .join("");
-
-  const wallCard = wallOpen
-    ? `<section class="lv-wall lv-reveal" id="lv-wall">
-        <p class="lv-wall__label">كلمات الناس</p>
-        <h2 class="lv-wall__title">تهاني الضيوف</h2>
-        <p class="lv-wall__count" id="lv-wall-count">${blessings.length ? `${blessings.length} كلمة` : "لسه مفيش كلام، كن أول واحد."}</p>
-        <div class="lv-wishes" id="lv-wishes">${wallCards}</div>
-        <form class="lv-wish-form" id="lv-wish-form">
-          <input class="lv-wish-form__name" id="lv-wish-name" name="name" maxlength="40" placeholder="اسمك" autocomplete="name" />
-          <textarea class="lv-wish-form__text" id="lv-wish-text" name="text" maxlength="200" rows="3" placeholder="اكتب تهنئتك في سطرين"></textarea>
-          <button class="lv-btn lv-wish-form__send" type="submit" id="lv-wish-send">ابعتها</button>
-          <p class="lv-wish-form__note" id="lv-wish-note" role="status"></p>
-        </form>
-      </section>`
-    : "";
-
   const rsvpCard = wantsRsvp
     ? `<section class="lv-rsvp lv-reveal" id="lv-rsvp">
         <p class="lv-rsvp__eyebrow">تأكيد الحضور</p>
@@ -355,7 +327,6 @@ export const mountGift = (container, payload, options = {}) => {
         ${card}
         ${rsvpCard}
         ${albumCard}
-        ${wallCard}
         <section class="lv-close lv-reveal">
           <span class="lv-rule" aria-hidden="true"></span>
           ${closing ? `<p class="lv-close__line">${esc(closing)}</p>` : ""}
@@ -905,65 +876,6 @@ export const mountGift = (container, payload, options = {}) => {
       } else {
         audio.pause();
         setPlaying(false);
-      }
-    });
-  }
-
-  // ------------------------------------------------------------ لوحة التهنئة
-  const wishForm = container.querySelector("#lv-wish-form");
-  if (wishForm && pageId) {
-    const wishNote = container.querySelector("#lv-wish-note");
-    const wishList = container.querySelector("#lv-wishes");
-    const wishCount = container.querySelector("#lv-wall-count");
-    const sendButton = container.querySelector("#lv-wish-send");
-    let wishes = blessings.length;
-    wishForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const name = String((container.querySelector("#lv-wish-name") || {}).value || "").trim();
-      const text = String((container.querySelector("#lv-wish-text") || {}).value || "").trim();
-      if (!name) {
-        if (wishNote) wishNote.textContent = "اكتب اسمك الأول.";
-        return;
-      }
-      if (text.length < 4) {
-        if (wishNote) wishNote.textContent = "اكتب كلمة أطول شوية.";
-        return;
-      }
-      if (sendButton) sendButton.disabled = true;
-      if (wishNote) wishNote.textContent = "بنبعت…";
-      try {
-        const response = await fetch("/api/blessing", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id: pageId, name, text }),
-        });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result || !result.ok) {
-          if (wishNote) wishNote.textContent = (result && result.message) || "مقدرناش نبعت. جرّب تاني.";
-          return;
-        }
-        if (wishNote) wishNote.textContent = result.message || "وصلت كلمتك.";
-        wishForm.reset();
-        // نشر فوري: الكارت يظهر في مكانه من غير إعادة تحميل.
-        if (result.live && result.item && wishList) {
-          const figure = document.createElement("figure");
-          figure.className = "lv-wish lv-reveal";
-          figure.setAttribute("data-shown", "true");
-          const quote = document.createElement("blockquote");
-          quote.className = "lv-wish__text";
-          quote.textContent = result.item.text;
-          const caption = document.createElement("figcaption");
-          caption.className = "lv-wish__name";
-          caption.textContent = result.item.name;
-          figure.append(quote, caption);
-          wishList.appendChild(figure);
-          wishes += 1;
-          if (wishCount) wishCount.textContent = `${wishes} كلمة`;
-        }
-      } catch (error) {
-        if (wishNote) wishNote.textContent = "الشبكة قطعت. جرّب تاني.";
-      } finally {
-        if (sendButton) sendButton.disabled = false;
       }
     });
   }

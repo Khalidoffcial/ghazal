@@ -48,9 +48,10 @@ fill(
   ).join("")
 );
 
-// لوحة التهنئة كمثال حيّ: صفحة فرح.
-document.querySelectorAll("[data-wall-demo]").forEach((link) => {
-  link.href = demoUrl("wedding");
+// تهنئة فرح كمثال حيّ على الوضع التاني.
+document.querySelectorAll("[data-congrats-demo]").forEach((link) => {
+  if (!DEMO_PAGES.congrats) return;
+  link.href = demoUrl("congrats");
   link.hidden = false;
 });
 

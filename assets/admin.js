@@ -10,7 +10,7 @@
 // ==========================================================================
 
 import { drawQr } from "./qr.js";
-import { DURATIONS, FIELDS, OCCASIONS, OCCASION, TIERS, TIER, THEMES, TRACKS } from "./data.js";
+import { DURATIONS, FIELDS, MODE, MODES, OCCASIONS, OCCASION, occasionModes, TIERS, TIER, THEMES, TRACKS } from "./data.js";
 
 const API = "/api/admin";
 
@@ -166,6 +166,7 @@ const state = {
     customer: "",
     from: "",
     to: "",
+    mode: "congratulation",
     occasion: "love",
     eventDate: "",
     eventTime: "",
@@ -285,9 +286,22 @@ const formHtml = () => `
       </label>
 
       <div class="lv-field lv-field--wide">
+        <span>دي إيه؟</span>
+        <div class="lv-chips" id="f-mode">
+          ${MODES.map(
+            (item) =>
+              `<button class="lv-chip" type="button" data-mode="${item.id}" aria-pressed="${
+                state.form.mode === item.id
+              }">${item.label}</button>`
+          ).join("")}
+        </div>
+        <span class="lv-field__count" id="f-mode-note">${MODE(state.form.mode).note}</span>
+      </div>
+
+      <div class="lv-field lv-field--wide">
         <span>المناسبة</span>
         <div class="lv-chips" id="f-occasions">
-          ${OCCASIONS.map(
+          ${OCCASIONS.filter((item) => occasionModes(item).includes(state.form.mode)).map(
             (item) =>
               `<button class="lv-chip" type="button" data-occasion="${item.id}" aria-pressed="${
                 state.form.occasion === item.id
@@ -372,20 +386,6 @@ const formHtml = () => `
             : "الضيف يرفع صور من الصفحة، وتظهر في الألبوم."
         }</span>
       </div>
-
-      ${
-        OCCASION(state.form.occasion).blessings
-          ? `<div class="lv-field">
-        <span>لوحة التهنئة</span>
-        <div class="lv-chips" id="f-wall">
-          <button class="lv-chip" type="button" data-wall="off" aria-pressed="${state.form.blessings === "off"}">مقفولة</button>
-          <button class="lv-chip" type="button" data-wall="open" aria-pressed="${state.form.blessings === "open"}">تظهر على طول</button>
-          <button class="lv-chip" type="button" data-wall="review" aria-pressed="${state.form.blessings === "review"}">أراجعها الأول</button>
-        </div>
-        <span class="lv-field__count">الضيوف بيكتبوا اسمهم وتهنئة قصيرة، وبتظهر كروت على الصفحة. تقدر تحذف أي كلمة، أو تقفل اللوحة في أي وقت.</span>
-      </div>`
-          : ""
-      }
 
       <div class="lv-field" id="f-review-wrap" ${state.form.guestAlbum === false ? "hidden" : ""}>
         <span>راجع الصور قبل ظهورها</span>
@@ -557,8 +557,13 @@ const renderExtras = () => {
   const box = document.getElementById("f-extra");
   if (!box) return;
   const occasion = OCCASION(state.form.occasion);
+  // حقول الدعوة (المكان والوقت والخريطة) تظهر في وضع الدعوة وحده؛ التهنئة
+  // رسالة، لا بطاقة مكان.
+  const invitationOnly = ["venue", "eventTime", "mapUrl"];
+  const fields =
+    state.form.mode === "invitation" ? occasion.fields : occasion.fields.filter((id) => !invitationOnly.includes(id));
   box.innerHTML =
-    occasion.fields
+    fields
       .map((id) => {
         const field = FIELDS[id];
         if (id === "mapUrl") {
@@ -577,7 +582,7 @@ const renderExtras = () => {
       })
       .join("") + `<p class="lv-adm__note lv-field--wide">${esc(occasion.hint || "")}</p>`;
 
-  occasion.fields.forEach((id) => {
+  fields.forEach((id) => {
     const input = document.getElementById(`f-${id}`);
     if (!input) return;
     input.addEventListener("input", () => {
@@ -623,6 +628,18 @@ const wireForm = () => {
     sync();
   });
 
+  document.getElementById("f-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-mode]");
+    if (!button) return;
+    state.form.mode = button.getAttribute("data-mode");
+    // لو المناسبة الحالية مش مدعومة في الوضع الجديد، نختار أول مناسبة تدعمه.
+    const allowed = OCCASIONS.filter((item) => occasionModes(item).includes(state.form.mode));
+    if (!allowed.some((item) => item.id === state.form.occasion) && allowed.length) {
+      state.form.occasion = allowed[0].id;
+    }
+    sync();
+  });
+
   document.getElementById("f-occasions").addEventListener("click", (event) => {
     const button = event.target.closest("[data-occasion]");
     if (!button) return;
@@ -639,16 +656,6 @@ const wireForm = () => {
     state.form.theme = button.getAttribute("data-theme");
     sync();
   });
-
-  const wallChips = document.getElementById("f-wall");
-  if (wallChips) {
-    wallChips.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-wall]");
-      if (!button) return;
-      state.form.blessings = button.getAttribute("data-wall");
-      sync();
-    });
-  }
 
   document.getElementById("f-album").addEventListener("click", (event) => {
     const button = event.target.closest("[data-album]");
@@ -913,7 +920,6 @@ const resetForm = () => {
     reviewGuestPhotos: false,
     voice: null,
     opensOn: "",
-    blessings: "off",
   };
   renderStudio();
 };
@@ -1005,11 +1011,11 @@ const save = async (event) => {
     reviewGuestPhotos: form.reviewGuestPhotos === true,
     voice: form.voice || null,
     opensOn: form.opensOn || "",
-    blessings: form.blessings || "off",
     data: {
       customer: form.customer,
       from: form.from,
       to: form.to,
+      mode: form.mode,
       occasion: form.occasion,
       eventDate: form.eventDate,
       eventTime: form.eventTime,
@@ -1129,7 +1135,6 @@ const rowHtml = (page) => {
       <div class="lv-item__photos" data-photos></div>
       <div class="lv-qr" data-qr hidden></div>
       <div class="lv-guests" data-guestphotos><p class="lv-guests__empty">بنقرأ صور الضيوف…</p></div>
-      <div class="lv-guests" data-blessings><p class="lv-guests__empty">بنقرأ التهاني…</p></div>
       ${
         occasion.rsvp
           ? `<div class="lv-guests" data-guests hidden><p class="lv-guests__empty">بنقرأ التأكيدات…</p></div>`
@@ -1199,7 +1204,6 @@ const renderList = () => {
     if (row && page.photos.length) loadThumbs(page, row);
     // قسم صور الضيوف ظاهر دائمًا: وجوده أو غيابه مايكونش لغزًا.
     loadGuestPhotos(page);
-    loadBlessings(page);
   });
 };
 
@@ -1275,50 +1279,6 @@ const loadGuestPhotos = async (page) => {
   renderGuestPhotos(row, ok ? data : null, page.id);
 };
 
-const renderBlessings = (box, data) => {
-  if (!box) return;
-  if (!data || !data.ok) {
-    box.innerHTML = '<p class="lv-guests__empty">تعذّر قراءة التهاني.</p>';
-    return;
-  }
-  if (data.mode === "off") {
-    box.innerHTML = '<p class="lv-guests__head">لوحة التهنئة: مقفولة في الصفحة دي.</p>';
-    return;
-  }
-  const head = `<p class="lv-guests__head">التهاني: ${data.approved} على الصفحة${
-    data.pending ? ` · ${data.pending} بانتظارك` : ""
-  }${data.mode === "open" ? " · بتظهر على طول" : ""}</p>`;
-  if (!data.items.length) {
-    box.innerHTML = `${head}<p class="lv-guests__empty">لسه مفيش كلام من الضيوف.</p>`;
-    return;
-  }
-  box.innerHTML = `${head}<div class="lv-wishlist">${data.items
-    .map(
-      (item) => `<figure class="lv-wishcard" data-wish="${esc(item.key)}">
-        <blockquote>${esc(item.text)}</blockquote>
-        <figcaption>${esc(item.name)}${item.approved ? "" : " · بانتظارك"}</figcaption>
-        <div class="lv-wishcard__row">
-          ${
-            item.approved
-              ? ""
-              : `<button class="lv-btn lv-btn--mini" type="button" data-act="approvewish" data-key="${esc(item.key)}">انشرها</button>`
-          }
-          <button class="lv-btn lv-btn--ghost lv-btn--mini" type="button" data-act="deletewish" data-key="${esc(
-            item.key
-          )}">احذف</button>
-        </div>
-      </figure>`
-    )
-    .join("")}</div>`;
-};
-
-const loadBlessings = async (page) => {
-  const box = document.querySelector(`[data-id="${page.id}"] [data-blessings]`);
-  if (!box) return;
-  const { ok, data } = await call("blessings", { id: page.id });
-  renderBlessings(box, ok ? data : null);
-};
-
 const startEdit = async (page) => {
   clearNote();
   state.editing = page.id;
@@ -1327,6 +1287,7 @@ const startEdit = async (page) => {
     customer: page.data.customer || "",
     from: page.data.from || "",
     to: page.data.to || "",
+    mode: page.data.mode || (page.data.layout === "invitation" ? "invitation" : "congratulation"),
     occasion: page.data.occasion || "love",
     eventDate: page.data.eventDate || "",
     eventTime: page.data.eventTime || "",
@@ -1349,7 +1310,6 @@ const startEdit = async (page) => {
     reviewGuestPhotos: page.reviewGuestPhotos === true,
     voice: page.voice || null,
     opensOn: page.opensOn || "",
-    blessings: page.blessings || (OCCASION(page.data.occasion).blessings ? "review" : "off"),
     notifyEmail: page.notifyEmail || "",
   };
   const loaded = [];
@@ -1422,21 +1382,6 @@ document.addEventListener("click", async (event) => {
     button.disabled = false;
     return;
   }
-  if (act === "approvewish" || act === "deletewish") {
-    const box = row.querySelector("[data-blessings]");
-    const key = button.getAttribute("data-key");
-    button.disabled = true;
-    const { ok, data } = await call(act === "approvewish" ? "approveBlessing" : "deleteBlessing", { id, blessingKey: key });
-    if (!ok) {
-      button.disabled = false;
-      note(data.message || "تعذّر.", "bad");
-      return;
-    }
-    note(act === "approvewish" ? "الكلمة بقت على الصفحة." : "الكلمة اتحذفت.", "ok");
-    await loadBlessings(page);
-    return;
-  }
-
   if (act === "deletephoto") {
     const box = row.querySelector("[data-guestphotos]");
     const slot = button.getAttribute("data-slot");

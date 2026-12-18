@@ -117,6 +117,7 @@ export const OCCASIONS = [
     layout: "letter",
     fields: [],
     hint: "صورة أو صورتان تكفيان.",
+    modes: ["congratulation"],
   },
   {
     id: "birthday",
@@ -127,6 +128,7 @@ export const OCCASIONS = [
     layout: "letter",
     fields: ["eventDate"],
     hint: "تاريخ الميلاد يظهر تحت الاسمين، وصورة أو صورتان.",
+    modes: ["congratulation"],
   },
   {
     id: "anniversary",
@@ -137,6 +139,7 @@ export const OCCASIONS = [
     layout: "letter",
     fields: ["eventDate"],
     hint: "تاريخ البداية يظهر تحت الاسمين.",
+    modes: ["congratulation"],
   },
   {
     id: "valentine",
@@ -147,6 +150,7 @@ export const OCCASIONS = [
     layout: "letter",
     fields: [],
     hint: "بلا مكان ولا خريطة.",
+    modes: ["congratulation"],
   },
   {
     id: "eid",
@@ -157,6 +161,7 @@ export const OCCASIONS = [
     layout: "letter",
     fields: [],
     hint: "بلا مكان ولا خريطة.",
+    modes: ["congratulation"],
   },
   {
     id: "success",
@@ -165,9 +170,9 @@ export const OCCASIONS = [
     closing: "وعقبال اللي بعده",
     sign: "من",
     layout: "letter",
-    blessings: true,
     fields: ["grade"],
     hint: "اكتب السنة أو الصف اللي عدّاه، وصورة أو صورتان.",
+    modes: ["congratulation"],
   },
   {
     id: "newborn",
@@ -176,10 +181,9 @@ export const OCCASIONS = [
     closing: "ربنا يحفظه",
     sign: "من",
     layout: "letter",
-    // لوحة تهنئة: الناس تكتب كلمة، مش بس تأكّد حضورها.
-    blessings: true,
     fields: ["eventDate"],
     hint: "تاريخ الميلاد، وصور المولود.",
+    modes: ["invitation", "congratulation"],
   },
   {
     id: "engagement",
@@ -189,9 +193,9 @@ export const OCCASIONS = [
     sign: "من",
     layout: "invitation",
     rsvp: true,
-    blessings: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
+    modes: ["invitation", "congratulation"],
   },
   {
     id: "katb_ketab",
@@ -203,6 +207,7 @@ export const OCCASIONS = [
     rsvp: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة.",
+    modes: ["invitation"],
   },
   {
     id: "wedding",
@@ -212,13 +217,28 @@ export const OCCASIONS = [
     sign: "من",
     layout: "invitation",
     rsvp: true,
-    blessings: true,
     fields: ["venue", "eventDate", "eventTime", "mapUrl"],
     hint: "دعوة: المكان والتاريخ والوقت وخريطة، وصور أكثر من غيرها.",
+    modes: ["invitation", "congratulation"],
   },
 ];
 
 export const OCCASION = (id) => OCCASIONS.find((item) => item.id === id) || OCCASIONS[0];
+
+// ------------------------------------------------------------------ الوضعان
+//
+// كل مناسبة لها وضع أو وضعان:
+//   دعوة: المكان والوقت والخريطة وتأكيد الحضور وألبوم الضيوف.
+//   تهنئة: رسالة منك لصاحب المناسبة، وخلاص — بلا مكان ولا عدّ حضور.
+// الخطوبة والفرح والمولود فيهم الاتنين. رسالة الحب والنجاح تهنئة بطبيعتها.
+export const MODES = [
+  { id: "congratulation", label: "تهنئة", note: "رسالة منك لصاحب المناسبة: الأسماء، والكلام، والصور، والموسيقى، وصوتك." },
+  { id: "invitation", label: "دعوة", note: "دعوة للضيوف: المكان والتاريخ والوقت والخريطة، وتأكيد الحضور، وألبوم صور." },
+];
+
+export const MODE = (id) => MODES.find((item) => item.id === id) || MODES[0];
+
+export const occasionModes = (occasion) => (occasion && occasion.modes) || ["congratulation"];
 
 // حقول المناسبة: الاسم على الشاشة، والحد الأقصى لما يُكتب فيه.
 export const FIELDS = {
@@ -321,6 +341,7 @@ export const DEMO_PAGES = {
   wedding: "mtpgDu5KtRYwVxqD",
   success: "ahbUVUDJsXK9ek3D",
   sealed: "S3hrtRpKo9SFTrxr",
+  congrats: "",
 };
 
 export const demoUrl = (occasionId) => `/p/${DEMO_PAGES[occasionId] || DEMO_PAGES.love}`;
