@@ -83,7 +83,14 @@ export default async function handler(req, res) {
               probe = `error:${(error && error.code) || "unknown"}`;
             }
           }
-          return { ready, repo: Boolean(process.env.GHAZAL_GITHUB_REPO), branch: process.env.GHAZAL_GITHUB_BRANCH || "data", key: Boolean(process.env.GHAZAL_STORE_KEY), probe };
+          let readProbe = "n/a";
+          try {
+            const rec = await storage.get("pages/qJqAQhVVQ94SAx8q/record.json");
+            readProbe = rec ? `ok:${rec.bytes.length}` : "null";
+          } catch (error) {
+            readProbe = `error:${(error && error.code) || "unknown"}:${String((error && error.message) || "").slice(0, 60)}`;
+          }
+          return { ready, repo: Boolean(process.env.GHAZAL_GITHUB_REPO), branch: process.env.GHAZAL_GITHUB_BRANCH || "data", key: Boolean(process.env.GHAZAL_STORE_KEY), probe, readProbe };
         })(),
         attempts: probe.attempts,
         write: probe.write,
