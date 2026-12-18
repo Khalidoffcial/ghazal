@@ -372,7 +372,7 @@ const formHtml = () => `
               `<option value="${item.days}" ${Number(state.form.days) === item.days ? "selected" : ""}>${item.label}</option>`
           ).join("")}
         </select>
-        <span class="lv-field__count">بعد المدة تُقفل الصفحة، ويُحذف كل ما فيها: الصور، وأغنية العميل، وتأكيدات الحضور.</span>
+        <span class="lv-field__count">بعد المدة تُقفل الصفحة، وتُحذف من الموقع: الصور، وأغنية العميل، وتأكيدات الحضور. النسخ المشفّرة قد تبقى في أرشيف التخزين.</span>
       </div>
 
       <div class="lv-field">

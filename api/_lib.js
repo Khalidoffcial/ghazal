@@ -787,68 +787,124 @@ const looksSuspended = (error) => {
   return /suspended|quota|exceeded|access denied|401|403|payment/i.test(text);
 };
 
+const deadStore = (error) =>
+  looksSuspended(error) || (error && (error.code === "no_auth" || error.code === "blob_sdk_missing"));
+
 const unavailable = () => {
   const failure = new Error("storage_unavailable");
   failure.code = "storage_unavailable";
   return failure;
 };
 
-const viaStore = (method) => async (...args) => {
-  if (localDir()) return blobStore[method](...args);
-  try {
-    const result = await blobStore[method](...args);
-    blobDown = false;
-    return result;
-  } catch (error) {
-    // SDK مش متسطّب أو المخزن متوقف أو مرفوض: التلاتة معناهم إن Blob مش مسار
-    // شغّال، فنكمّل على اللي بعده بدل ما نقف.
-    const dead =
-      looksSuspended(error) || (error && (error.code === "no_auth" || error.code === "blob_sdk_missing"));
-    if (!dead) throw error;
-    blobDown = true;
-    // GitHub هو المخزن الثاني. Firestore يفضل في الكود ومش مستخدم، جاهز لو
-    // اتفعّل يومًا ما.
-    if (githubReady()) {
-      const result = await githubStore[method](...args);
-      if (result === null && method === "get") throw unavailable();
-      return result;
-    }
-    if (!firestoreReady()) throw unavailable();
-    const result = await firestoreStore[method](...args);
-    // Blob متوقف والمخزن التاني ما فيهوش الملف: الصفحة مش موجودة عندنا الآن،
-    // لا أنها غير موجودة أصلًا. القارئ يفرّق بين الحالتين.
-    if (result === null && method === "get") throw unavailable();
-    return result;
-  }
-};
+// المخازن بترتيبها. كل واحد ممكن يكون مش متاح.
+const readStores = () => [blobStore, githubReady() ? githubStore : null, firestoreReady() ? firestoreStore : null].filter(Boolean);
+const writeStores = () => [blobStore, githubReady() ? githubStore : null, firestoreReady() ? firestoreStore : null].filter(Boolean);
 
 export const storage = {
-  put: viaStore("put"),
-  // دفعة واحدة لو المخزن بيدعمها، وإلا كتابة واحدة واحدة.
-  putMany: async (items) => {
+  async put(pathname, body, contentType) {
+    // الصفحة اللي سجلها على GitHub تفضل عليه: ما ينفعش سجل في Blob وصور في
+    // GitHub.
+    if (!localDir() && githubReady()) {
+      const onGithub = await githubStore.get(pathname).catch(() => null);
+      if (onGithub) return githubStore.put(pathname, body, contentType);
+    }
+    let last = null;
+    for (const store of writeStores()) {
+      try {
+        const result = await store.put(pathname, body, contentType);
+        if (store === blobStore) blobDown = false;
+        return result;
+      } catch (error) {
+        last = error;
+        if (store === blobStore && deadStore(error)) {
+          blobDown = true;
+          continue;
+        }
+        if (store === blobStore) throw error;
+      }
+    }
+    throw last && last.code ? last : unavailable();
+  },
+
+  async get(pathname) {
+    let answered = false;
+    let last = null;
+    for (const store of readStores()) {
+      try {
+        const result = await store.get(pathname);
+        if (result) return result;
+        answered = true;
+      } catch (error) {
+        last = error;
+        if (store === blobStore && deadStore(error)) blobDown = true;
+      }
+    }
+    // كل المخازن ردّت «مفيش»: الملف مش موجود فعلًا.
+    if (answered) return null;
+    throw last && last.code ? last : unavailable();
+  },
+
+  async putMany(items) {
+    if (!items.length) return;
     if (localDir()) {
       for (const item of items) await blobStore.put(item.pathname, item.body, item.contentType);
       return;
     }
-    try {
-      await blobStore.put(items[0].pathname, items[0].body, items[0].contentType);
-      blobDown = false;
-      for (const item of items.slice(1)) await blobStore.put(item.pathname, item.body, item.contentType);
-      return;
-    } catch (error) {
-      const dead =
-        looksSuspended(error) || (error && (error.code === "no_auth" || error.code === "blob_sdk_missing"));
-      if (!dead) throw error;
-      blobDown = true;
-      if (githubReady() && githubStore.putMany) return githubStore.putMany(items);
-      if (!firestoreReady()) throw unavailable();
-      for (const item of items) await firestoreStore.put(item.pathname, item.body, item.contentType);
+    // نفس قاعدة السلطة: لو أي ملف من الدفعة موجود على GitHub، الدفعة كلها تروح
+    // هناك.
+    if (githubReady()) {
+      const existing = await githubStore.get(items[0].pathname).catch(() => null);
+      if (existing) return githubStore.putMany(items);
     }
+    for (const store of writeStores()) {
+      try {
+        if (store.putMany) return await store.putMany(items);
+        for (const item of items) await store.put(item.pathname, item.body, item.contentType);
+        return;
+      } catch (error) {
+        if (store === blobStore && deadStore(error)) {
+          blobDown = true;
+          continue;
+        }
+        if (store === blobStore) throw error;
+      }
+    }
+    throw unavailable();
   },
-  get: viaStore("get"),
-  list: viaStore("list"),
-  remove: viaStore("remove"),
+
+  async list(prefix) {
+    const seen = new Map();
+    let answered = false;
+    for (const store of readStores()) {
+      try {
+        const rows = await store.list(prefix);
+        answered = true;
+        for (const row of rows) seen.set(row.pathname, row);
+      } catch (error) {
+        if (store === blobStore && deadStore(error)) blobDown = true;
+      }
+    }
+    if (!answered) throw unavailable();
+    return Array.from(seen.values());
+  },
+
+  async remove(pathnames) {
+    // الحذف من كل المخازن: الصفحة تختفي من الموقع مهما كان مكانها.
+    let done = false;
+    let last = null;
+    for (const store of writeStores()) {
+      try {
+        await store.remove(pathnames);
+        done = true;
+      } catch (error) {
+        last = error;
+        if (store === blobStore && deadStore(error)) blobDown = true;
+      }
+    }
+    if (!done && last) throw last;
+  },
 };
+
 
 export const storageMode = () => (localDir() ? "local" : accessMode || "unknown");
 
