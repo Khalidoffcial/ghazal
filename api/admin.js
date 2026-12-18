@@ -561,10 +561,17 @@ export default async function handler(req, res) {
         // علامة حذف تبقى بعد مسح المجلد، فالصفحة المحذوفة تردّ ٤٠٤ حتى لو
         // المخزن الأول متوقف وما نقدرش نتأكد من غيابها فيه.
         // العلامة خارج مجلد الصفحة: المسح بيمسح المجلد كله، فعلامة جواه كانت
-        // تتمسح معاه.
-        await storage.put(`graves/${id}.json`, Buffer.from(JSON.stringify({ at: new Date().toISOString() }), "utf8"), "application/json");
+        // تتمسح معاه. ونقرأها بعد الكتابة: لو طلعت فاضية نكتبها تاني، فالعلامة
+        // هي الفرق بين «الصفحة اتمسحت» و«المخزن مش رادّ».
+        const grave = Buffer.from(JSON.stringify({ at: new Date().toISOString() }), "utf8");
+        let graveOk = false;
+        for (let attempt = 0; attempt < 2 && !graveOk; attempt += 1) {
+          await storage.put(`graves/${id}.json`, grave, "application/json");
+          const back = await storage.get(`graves/${id}.json`).catch(() => null);
+          graveOk = Boolean(back && back.bytes && back.bytes.length >= grave.length);
+        }
         await purge(id);
-        return json(res, 200, { ok: true, deleted: true, id });
+        return json(res, 200, { ok: true, deleted: true, id, grave: graveOk });
       }
       // الإلغاء يقتل الرابط ويحذف الصور معه: طلب الإغلاق غالبًا طلبُ خصوصية،
       // وإبقاء الصور في التخزين بعد إغلاق الصفحة لا يخدم أحدًا.
