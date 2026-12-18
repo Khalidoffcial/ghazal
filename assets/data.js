@@ -335,12 +335,12 @@ export const DEMO_PAGES = {
   anniversary: "2XW8mu84hQebJW3j",
   valentine: "uejCoJ7nrMJBG9DH",
   eid: "vu2tcCACVDsPA57s",
-  newborn: "RcF5KzDcGjdhtS7K",
+  newborn: "drXng4doVvF45x2h",
   engagement: "feUBQ8wETK2KY32g",
   katb_ketab: "SyamAufgQvBPvikk",
   wedding: "RwW2qfnAtQKDyevN",
   success: "Rqvo4ydcur8V592u",
-  sealed: "QCSscgU8698wEFPT",
+  sealed: "9CJCAXcCx7YYTVvM",
   congrats: "nHzRZhr3bTecheqh",
 };
 
