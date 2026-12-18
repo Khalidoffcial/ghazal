@@ -541,6 +541,145 @@ const blobStore = {
   },
 };
 
+// ------------------------------------------------- GitHub (المخزن الأساسي المجاني)
+//
+// مستودع مخصّص لبيانات الصفحات، منفصل عن مستودع الكود، فالمحتوى ما يدخلش أي نشر.
+// القراءة والكتابة عبر دوال الموقع فقط: التوكن في متغيّرات البيئة، وما يوصلش
+// للمتصفح. ولو GHAZAL_STORE_KEY موجود، المحتوى يتخزّن مشفّرًا (AES-256-GCM)
+// فما يكونش مقروءًا حتى لو المستودع نفسه اتفتح.
+const githubRepo = () => readEnv("GHAZAL_GITHUB_REPO") || "";
+const githubToken = () => readEnv("GHAZAL_GITHUB_TOKEN") || readEnvRaw("GHAZAL_GITHUB_TOKEN") || "";
+export const githubReady = () => Boolean(githubRepo() && githubToken());
+
+const ghHeaders = () => ({
+  authorization: `Bearer ${githubToken()}`,
+  accept: "application/vnd.github+json",
+  "x-github-api-version": "2022-11-28",
+  "user-agent": "ghazal-store",
+});
+
+const ghUrl = (pathname) => {
+  const [owner, repo] = githubRepo().split("/");
+  const clean = String(pathname).replace(/^\/+/, "");
+  return `https://api.github.com/repos/${owner}/${repo}/contents/${clean}`;
+};
+
+const storeKey = () => readEnv("GHAZAL_STORE_KEY") || "";
+
+const seal = (buffer) => {
+  const key = storeKey();
+  if (!key) return Buffer.from(buffer);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", crypto.createHash("sha256").update(key).digest(), iv);
+  const body = Buffer.concat([cipher.update(Buffer.from(buffer)), cipher.final()]);
+  return Buffer.concat([Buffer.from("GZ1"), iv, cipher.getAuthTag(), body]);
+};
+
+const unseal = (buffer) => {
+  const raw = Buffer.from(buffer);
+  if (raw.subarray(0, 3).toString("latin1") !== "GZ1") return raw;
+  const key = storeKey();
+  if (!key) {
+    const failure = new Error("store_key_missing");
+    failure.code = "store_key_missing";
+    throw failure;
+  }
+  const iv = raw.subarray(3, 15);
+  const tag = raw.subarray(15, 31);
+  const body = raw.subarray(31);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", crypto.createHash("sha256").update(key).digest(), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(body), decipher.final()]);
+};
+
+const ghFetch = async (url, init = {}) => {
+  if (!githubReady()) {
+    const failure = new Error("github_not_configured");
+    failure.code = "github_not_configured";
+    throw failure;
+  }
+  const response = await fetch(url, { ...init, headers: { ...ghHeaders(), ...(init.headers || {}) } });
+  if (response.status === 403 || response.status === 429) {
+    const failure = new Error("github_rate_limited");
+    failure.code = "github_rate_limited";
+    throw failure;
+  }
+  return response;
+};
+
+const ghMeta = async (pathname) => {
+  const response = await ghFetch(ghUrl(pathname));
+  if (response.status === 404) return null;
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => null);
+  return data && data.sha ? data : null;
+};
+
+export const githubStore = {
+  async put(pathname, body, contentType) {
+    const payload = seal(Buffer.from(body));
+    const existing = await ghMeta(pathname);
+    const response = await ghFetch(ghUrl(pathname), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: `store: ${pathname}`,
+        content: payload.toString("base64"),
+        ...(existing ? { sha: existing.sha } : {}),
+      }),
+    });
+    if (!response.ok) {
+      const failure = new Error(`github_put_${response.status}`);
+      failure.code = "github_put_failed";
+      throw failure;
+    }
+  },
+
+  async get(pathname) {
+    const response = await ghFetch(ghUrl(pathname));
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      const failure = new Error(`github_get_${response.status}`);
+      failure.code = "github_get_failed";
+      throw failure;
+    }
+    const data = await response.json().catch(() => null);
+    if (!data || !data.content) return null;
+    return { bytes: unseal(Buffer.from(String(data.content).replace(/\n/g, ""), "base64")) };
+  },
+
+  async list(prefix) {
+    const clean = String(prefix).replace(/^\/+/, "").replace(/\/$/, "");
+    const response = await ghFetch(ghUrl(clean));
+    if (response.status === 404) return [];
+    if (!response.ok) {
+      const failure = new Error(`github_list_${response.status}`);
+      failure.code = "github_list_failed";
+      throw failure;
+    }
+    const data = await response.json().catch(() => null);
+    if (!Array.isArray(data)) return [];
+    return data.filter((item) => item && item.type === "file").map((item) => ({ pathname: item.path }));
+  },
+
+  async remove(pathnames) {
+    for (const pathname of pathnames) {
+      const meta = await ghMeta(pathname);
+      if (!meta) continue;
+      const response = await ghFetch(ghUrl(pathname), {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: `remove: ${pathname}`, sha: meta.sha }),
+      });
+      if (!response.ok && response.status !== 404) {
+        const failure = new Error(`github_delete_${response.status}`);
+        failure.code = "github_delete_failed";
+        throw failure;
+      }
+    }
+  },
+};
+
 // ------------------------------------------------------------------ الواجهة
 //
 // Blob أولًا، وFirestore لو Blob اترفض أو اتوقف. والقرار عند التشغيل لا عند
@@ -548,8 +687,17 @@ const blobStore = {
 let blobDown = false;
 
 export const storageState = () => ({
-  mode: localDir() ? "local" : blobDown && firestoreReady() ? "firestore" : blobDown ? "down" : "blob",
+  mode: localDir()
+    ? "local"
+    : blobDown && githubReady()
+    ? "github"
+    : blobDown && firestoreReady()
+    ? "firestore"
+    : blobDown
+    ? "down"
+    : "blob",
   blobDown,
+  github: githubReady(),
   firestore: firestoreReady(),
 });
 
@@ -573,10 +721,17 @@ const viaStore = (method) => async (...args) => {
   } catch (error) {
     if (!looksSuspended(error)) throw error;
     blobDown = true;
+    // GitHub هو المخزن الثاني. Firestore يفضل في الكود ومش مستخدم، جاهز لو
+    // اتفعّل يومًا ما.
+    if (githubReady()) {
+      const result = await githubStore[method](...args);
+      if (result === null && method === "get") throw unavailable();
+      return result;
+    }
     if (!firestoreReady()) throw unavailable();
     const result = await firestoreStore[method](...args);
-    // Blob متوقف وFirestore ما فيهوش الملف: الصفحة مش موجودة عندنا الآن، لا
-    // أنها غير موجودة أصلًا. القارئ يفرّق بين الحالتين.
+    // Blob متوقف والمخزن التاني ما فيهوش الملف: الصفحة مش موجودة عندنا الآن،
+    // لا أنها غير موجودة أصلًا. القارئ يفرّق بين الحالتين.
     if (result === null && method === "get") throw unavailable();
     return result;
   }

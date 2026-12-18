@@ -84,7 +84,7 @@ export default async function handler(req, res) {
       if (!file) return json(res, 404, { ok: false, error: "not_found" });
       const ext = pathname.slice(pathname.lastIndexOf(".") + 1);
       res.setHeader("content-type", AUDIO_EXT_TYPES[ext] || "audio/mpeg");
-      res.setHeader("cache-control", "private, max-age=86400");
+      res.setHeader("cache-control", "public, s-maxage=3600, stale-while-revalidate=86400");
       res.setHeader("accept-ranges", "none");
       res.setHeader("x-content-type-options", "nosniff");
       res.setHeader("x-robots-tag", "noindex, nofollow, noarchive");
@@ -136,6 +136,7 @@ export default async function handler(req, res) {
         await purge(id);
         return json(res, 410, { ok: false, error: "expired" });
       }
+      res.setHeader("cache-control", "private, no-store");
       return json(res, 200, { ...publicView(record), preview: true });
     }
     if (record.status !== "live") return json(res, 410, { ok: false, error: "revoked" });
@@ -146,6 +147,7 @@ export default async function handler(req, res) {
     // مقفولة لحد يوم الفتح: الرد ما فيهوش اسم ولا رسالة ولا صورة ولا ألبوم.
     const opensAt = record.opensOn ? new Date(record.opensOn).getTime() : 0;
     if (opensAt && Date.now() < opensAt) {
+      res.setHeader("cache-control", "public, s-maxage=30, stale-while-revalidate=60");
       return json(res, 200, {
         id: record.id,
         sealed: true,
@@ -153,6 +155,8 @@ export default async function handler(req, res) {
         expiresAt: record.expiresAt,
       });
     }
+    // صفحة منشورة تُخدم من حافة Vercel دقيقة، فطلبات GitHub تفضل قليلة.
+    res.setHeader("cache-control", "public, s-maxage=60, stale-while-revalidate=600");
     return json(res, 200, publicView(record));
   } catch (error) {
     const code = (error && error.code) || "failed";
