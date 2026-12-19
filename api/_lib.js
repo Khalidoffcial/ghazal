@@ -990,6 +990,8 @@ const writeOnce = async () => {
   let ok = false;
   let error = store ? "" : "unknown_backend";
   let readError = "";
+  let backBytes = 0;
+  let backHead = "";
   let tries = 0;
   for (let attempt = 0; attempt < 2 && store && !ok; attempt += 1) {
     tries += 1;
@@ -998,6 +1000,10 @@ const writeOnce = async () => {
       const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
       ok = text === body;
       if (!ok) error = back ? "read_back_mismatch" : "read_back_missing";
+      if (back) {
+        backBytes = back.bytes.length;
+        backHead = Buffer.from(back.bytes).subarray(0, 3).toString("latin1");
+      }
     } catch (failure) {
       error = describeError(failure);
       readError = error;
@@ -1006,7 +1012,7 @@ const writeOnce = async () => {
   }
   if (store) await store.remove([pathname]).catch(() => {});
   else await storage.remove([pathname]).catch(() => {});
-  return { ok, error, landedOn, readBack: { tries, error: readError } };
+  return { ok, error, landedOn, readBack: { tries, error: readError, bytes: backBytes, head: backHead } };
 };
 
 const writeRoundTrip = () => {
