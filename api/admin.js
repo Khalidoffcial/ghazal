@@ -324,7 +324,7 @@ export default async function handler(req, res) {
           admin: Boolean(adminKey()),
           configured: configured(),
           storage: probe.ok,
-          write: probe.ok,
+          write: probe.write,
           writeError: probe.writeError || "",
           mode: probe.mode,
           reason: probe.reason,
