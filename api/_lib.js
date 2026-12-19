@@ -469,6 +469,7 @@ const blobStore = {
         accessMode = "public";
       }
     });
+    return { bytes: Buffer.from(body).length };
   },
 
   async get(pathname) {
@@ -643,6 +644,15 @@ export const githubStore = {
       failure.code = "github_put_failed";
       throw failure;
     }
+    return { bytes: payload.length };
+  },
+
+  // حجم الملف كما يراه GitHub. المحتوى نفسه لا يُقرأ هنا: GitHub يعيد ترميز
+  // بعض الملفات الصغيرة كأنها نص، فيتغيّر المحتوى المشفّر. الحجم هو الشاهد
+  // الذي لا يتغيّر.
+  async stat(pathname) {
+    const meta = await ghMeta(pathname);
+    return meta ? { size: Number(meta.size) || 0 } : null;
   },
 
   async get(pathname) {
@@ -804,13 +814,16 @@ const writeStores = () => [blobStore, githubReady() ? githubStore : null, firest
 // فما يقولش «المخزن مش متاح» وهو عارف السبب.
 let lastWriteError = "";
 let lastWriteStore = "";
+let lastWriteBytes = 0;
 export const lastWriteFailure = () => lastWriteError;
 export const lastWriteBackend = () => lastWriteStore;
+export const lastWriteSize = () => lastWriteBytes;
 
 export const storage = {
   async put(pathname, body, contentType) {
     lastWriteError = "";
     lastWriteStore = "";
+    lastWriteBytes = 0;
     // الصفحة اللي سجلها على GitHub تفضل عليه: ما ينفعش سجل في Blob وصور في
     // GitHub.
     if (!localDir() && githubReady()) {
@@ -819,6 +832,7 @@ export const storage = {
         const result = await githubStore.put(pathname, body, contentType);
         lastWriteError = "";
         lastWriteStore = "github";
+        lastWriteBytes = (result && result.bytes) || 0;
         return result;
       }
     }
@@ -829,6 +843,7 @@ export const storage = {
         if (store === blobStore) blobDown = false;
         lastWriteError = "";
         lastWriteStore = store === blobStore ? "blob" : store === githubStore ? "github" : "firestore";
+        lastWriteBytes = (result && result.bytes) || 0;
         return result;
       } catch (error) {
         last = error;
@@ -982,37 +997,46 @@ const writeOnce = async () => {
   } catch (error) {
     return { ok: false, error: lastWriteFailure() || describeError(error), landedOn: "none" };
   }
-  // نقرأ من المخزن اللي قبل الكتابة نفسه، لا من القراءة الموحّدة: الحكم على
-  // الكتابة ما يتعلّقش بترتيب المخازن في القراءة. ومحاولتان، فتعثّر لحظي مش
-  // انهيار.
+  // نتحقّق من المخزن اللي قبل الكتابة نفسه: محتواه وحجمه. ومحاولتان، فتعثّر
+  // لحظي مش انهيار. وحجم الملف هو الشاهد عند GitHub: محتوى الملفات المشفّرة
+  // الصغيرة قد يعيد GitHub ترميزه كنص، فيتغيّر المحتوى ولا يتغيّر الحجم.
   const landedOn = lastWriteBackend() || "unknown";
-  const store = landedOn === "github" ? githubStore : landedOn === "blob" ? blobStore : null;
+  const written = lastWriteSize();
   let ok = false;
-  let error = store ? "" : "unknown_backend";
-  let readError = "";
-  let backBytes = 0;
-  let backHead = "";
+  let error = "";
   let tries = 0;
-  for (let attempt = 0; attempt < 2 && store && !ok; attempt += 1) {
-    tries += 1;
-    try {
-      const back = await store.get(pathname);
-      const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
-      ok = text === body;
-      if (!ok) error = back ? "read_back_mismatch" : "read_back_missing";
-      if (back) {
-        backBytes = back.bytes.length;
-        backHead = Buffer.from(back.bytes).subarray(0, 3).toString("latin1");
+  if (landedOn === "github") {
+    for (let attempt = 0; attempt < 2 && !ok; attempt += 1) {
+      tries += 1;
+      try {
+        const meta = await githubStore.stat(pathname);
+        ok = Boolean(meta) && written > 0 && meta.size === written;
+        if (!ok) error = meta ? "size_mismatch" : "missing_after_write";
+      } catch (failure) {
+        error = describeError(failure);
       }
-    } catch (failure) {
-      error = describeError(failure);
-      readError = error;
+      if (!ok && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    if (!ok && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
+  } else if (landedOn === "blob") {
+    for (let attempt = 0; attempt < 2 && !ok; attempt += 1) {
+      tries += 1;
+      try {
+        const back = await blobStore.get(pathname);
+        const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
+        ok = text === body;
+        if (!ok) error = back ? "read_back_mismatch" : "missing_after_write";
+      } catch (failure) {
+        error = describeError(failure);
+      }
+      if (!ok && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } else {
+    error = "unknown_backend";
   }
-  if (store) await store.remove([pathname]).catch(() => {});
+  if (landedOn === "github") await githubStore.remove([pathname]).catch(() => {});
+  else if (landedOn === "blob") await blobStore.remove([pathname]).catch(() => {});
   else await storage.remove([pathname]).catch(() => {});
-  return { ok, error, landedOn, readBack: { tries, error: readError, bytes: backBytes, head: backHead } };
+  return { ok, error, landedOn, bytes: written, readBack: { tries, error } };
 };
 
 const writeRoundTrip = () => {
