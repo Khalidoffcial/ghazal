@@ -908,40 +908,97 @@ export const storage = {
 
 export const storageMode = () => (localDir() ? "local" : accessMode || "unknown");
 
-// فحص الكتابة: مرّة واحدة لكل نسخة من الدالة. يكتب ملفًا صغيرًا على مسار ثابت
-// (يُستبدل كل مرّة، فلا يتراكم)، يقرؤه، ثم يحذفه. هذا هو نفس الطريق الذي يسلكه
-// إنشاء الصفحة، فلا يبقى في الفحص قراءة القائمة وحدها.
-const PROBE_PATH = "probe/health.txt";
+// مسار فحص فريد لكل نداء. الفحص القديم كتب مسارًا ثابتًا، فكان يقرأ نسخة قديمة
+// من مخزن آخر ويقول «المخزن متوقف» وهو يعمل. المسار الفريد لا يُقرأ إلا ما كتبه
+// هو، ويُحذف بعد الفحص فلا يتراكم شيء في الأرشيف.
+const probePath = (kind) => `probe/${kind}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.txt`;
+
+// كتابة وقراءة على مخزن واحد: يقول أي مخزن بالضبط رفض الكتابة وبأي نص.
+const probeOne = async (store, pathname, body) => {
+  try {
+    await store.put(pathname, Buffer.from(body, "utf8"), "text/plain");
+  } catch (error) {
+    return { ok: false, error: describeError(error) };
+  }
+  try {
+    const back = await store.get(pathname);
+    const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
+    await store.remove([pathname]).catch(() => {});
+    return text === body ? { ok: true, error: "" } : { ok: false, error: "read_back_mismatch" };
+  } catch (error) {
+    await store.remove([pathname]).catch(() => {});
+    return { ok: false, error: describeError(error) };
+  }
+};
+
+// قراءة من مخزن واحد: هل يجيب أصلًا. مسار غير موجود يجيب «مفيش» وده نجاح؛
+// الرفض وحده فشل.
+const probeRead = async (store, pathname) => {
+  try {
+    await store.get(pathname);
+    return { ok: true, error: "" };
+  } catch (error) {
+    return { ok: false, error: describeError(error) };
+  }
+};
+
+// فحص الكتابة بنفس طريق إنشاء الصفحة: كتابة، ثم قراءة من نفس المسار الفريد،
+// ثم حذف. ويقول على أي مخزن هبطت الكتابة.
 let roundTrip = null;
+let roundTripAt = 0;
+const WRITE_PROBE_TTL = 60_000;
 
 const writeRoundTrip = () => {
-  if (roundTrip) return roundTrip;
+  if (roundTrip && Date.now() - roundTripAt < WRITE_PROBE_TTL) return roundTrip;
+  roundTripAt = Date.now();
   roundTrip = (async () => {
+    const pathname = probePath("health");
     const body = `ghazal probe ${Date.now()}`;
     try {
-      await storage.put(PROBE_PATH, Buffer.from(body, "utf8"), "text/plain");
-      const read = await storage.get(PROBE_PATH);
-      const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
-      await storage.remove([PROBE_PATH]);
-      return { ok: text === body, error: text === body ? "" : "read_mismatch" };
+      await storage.put(pathname, Buffer.from(body, "utf8"), "text/plain");
     } catch (error) {
-      return { ok: false, error: describeError(error) };
+      return { ok: false, error: describeError(error), landedOn: "none" };
     }
+    let landedOn = "unknown";
+    if (githubReady() && (await githubStore.get(pathname).catch(() => null))) landedOn = "github";
+    else if (await blobStore.get(pathname).catch(() => null)) landedOn = "blob";
+    let ok = false;
+    let error = "";
+    try {
+      const read = await storage.get(pathname);
+      const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
+      ok = text === body;
+      if (!ok) error = "read_back_mismatch";
+    } catch (failure) {
+      error = describeError(failure);
+    }
+    await storage.remove([pathname]).catch(() => {});
+    return { ok, error, landedOn };
   })();
   return roundTrip;
 };
 
 // فحص الصحة: أي طريق مصادقة يعمل فعلًا، وأيها فشل وبأي نص. لا قيمة توكن تُرجع،
 // ولا مقطع منها؛ الاسم والطول والشكل، ونص خطأ الـ SDK وحده.
+//
+// الحكم النهائي على القدرة لا على مكوّن واحد: الموقع يعمل إذا قُرئت صفحة
+// وكُتبت وأُعيدت قراءتها، ولو كان أحد المخزنين رافضًا للكتابة. والمكوّن الذي
+// يرفض يُسمّى باسمه في backends، فما يتلبّسش فشل مكوّن بانهيار المخزن كله.
 export const probeStorage = async () => {
   if (localDir()) {
     const write = await writeRoundTrip();
-    return { ok: write.ok, mode: "local", reason: write.ok ? "" : "write_failed", auth: "local", attempts: [], write: write.ok, writeError: write.error };
+    return {
+      ok: write.ok,
+      mode: "local",
+      reason: write.ok ? "" : "write_failed",
+      auth: "local",
+      attempts: [],
+      write: write.ok,
+      writeError: write.error,
+      backends: { reads: { local: { ok: true, error: "" } }, writes: { landedOn: "local", ok: write.ok, error: write.error } },
+    };
   }
   const modes = authModes();
-  if (!modes.length) {
-    return { ok: false, mode: storageMode(), reason: "no_auth", auth: "", attempts: [], write: false, writeError: "" };
-  }
   const attempts = [];
   for (const mode of modes) {
     let ok = false;
@@ -957,18 +1014,41 @@ export const probeStorage = async () => {
     if (ok && !workingLabel) workingLabel = mode.label;
   }
   const good = attempts.find((attempt) => attempt.ok);
-  if (!good) {
-    return { ok: false, mode: storageMode(), reason: "failed", auth: "", attempts, write: false, writeError: "" };
-  }
+  // قراءة Blob معروفة من محاولات القائمة نفسها: قائمة نجحت = قراءة نجحت.
+  const blobRead = good
+    ? { ok: true, error: "" }
+    : { ok: false, error: (attempts[0] && attempts[0].error) || (modes.length ? "rejected" : "no_auth") };
+  const reads = {
+    blob: blobRead,
+    github: githubReady() ? await probeRead(githubStore, probePath("read")) : { ok: false, error: "not_configured" },
+    firestore: firestoreReady() ? await probeRead(firestoreStore, probePath("read")) : { ok: false, error: "not_configured" },
+  };
   const write = await writeRoundTrip();
+  // حالة Blob للكتابة على سطرها: لو الكتابة نفسها هبطت على Blob فهي مقبولة؛
+  // ولو هبطت على GitHub نجرّب Blob وحده عشان نقول نص رفضه.
+  const blobWrite = write.landedOn === "blob" ? { ok: true, error: "" } : await probeOne(blobStore, probePath("blob"), `ghazal blob probe ${Date.now()}`);
+  const githubWrite =
+    write.landedOn === "github"
+      ? { tested: true, ok: true, error: "" }
+      : write.landedOn === "blob"
+      ? { tested: false, ok: null, error: "not_tested" }
+      : { tested: true, ok: false, error: write.error || "unknown" };
+  const anyRead = reads.blob.ok || reads.github.ok || reads.firestore.ok;
+  const ok = anyRead && write.ok;
   return {
-    ok: write.ok,
+    ok,
     mode: storageMode(),
-    reason: write.ok ? "" : "write_failed",
-    auth: good.auth,
+    reason: ok ? "" : anyRead ? "write_failed" : "read_failed",
+    auth: good ? good.auth : "",
     attempts,
     write: write.ok,
     writeError: write.error,
+    backends: {
+      reads,
+      writes: { landedOn: write.landedOn, ok: write.ok, error: write.error },
+      blob: blobWrite,
+      github: githubWrite,
+    },
   };
 };
 

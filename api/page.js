@@ -62,6 +62,8 @@ export default async function handler(req, res) {
     const query = req.query || {};
 
     // فحص صحة: أي طريق مصادقة يعمل، وما نص فشل غيره. لا قيمة توكن ولا مقطع منها.
+    // الحكم على القدرة: القراءة شغالة، والكتابة هبطت على مخزن، والقراءة رجّعت نفس
+    // اللي اتكتب. وكل مخزن بحالته في backends، فما يتلبّسش فشل مكوّن بانهيار المخزن.
     if (query.a === "health") {
       const probe = await probeStorage();
       return json(res, 200, {
@@ -70,6 +72,7 @@ export default async function handler(req, res) {
         mode: probe.mode,
         reason: probe.reason,
         auth: probe.auth,
+        backends: probe.backends,
         env: envPresence(),
         // تشخيص المخزن الثاني: هل الإعدادات وصلت؟ وهل القراءة بتشتغل؟
         github: await (async () => {

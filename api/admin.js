@@ -315,21 +315,20 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") {
       if ((req.query || {}).a === "state") {
-        // "storage" هنا يعني أن المخزن يعمل فعلًا، لا أن المتغيّر موجود. كان
-        // الحقلان يتناقضان مع فحص الصحة لأن هذا كان يقيس الوجود وحده.
+        // "storage" هنا يعني أن المخزن يعمل فعلًا: يُقرأ، وتُكتب صفحة، وتُقرأ
+        // تاني. ومكوّن رافض للكتابة ما يسقطش الحكم كله: الموقع بيكتب على مخزن
+        // تاني، والحالة بتقول أي مكوّن رفض وبأي نص في backends.
         const probe = await probeStorage();
-        // «المخزن يعمل» يعني أنه يُقرأ ويُكتب عليه فعليًا، لا أن فحص كتابة واحدًا
-        // نجح. فحص الكتابة بيفشل أحيانًا لثانية، ومش معناه إن المفتاح غلط.
-        const reachable = probe.ok || (probe.attempts || []).some((attempt) => attempt.ok);
         return json(res, 200, {
           ok: true,
           admin: Boolean(adminKey()),
           configured: configured(),
-          storage: reachable,
+          storage: probe.ok,
           write: probe.ok,
           writeError: probe.writeError || "",
           mode: probe.mode,
-          reason: reachable ? (probe.ok ? "" : "write_flaky") : probe.reason,
+          reason: probe.reason,
+          backends: probe.backends,
           rejected: rejectedAuth(),
         });
       }
