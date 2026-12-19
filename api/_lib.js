@@ -987,7 +987,9 @@ const probeRead = async (store, pathname) => {
 // معناه إن المخزن واقف.
 let roundTrip = null;
 let roundTripAt = 0;
-const WRITE_PROBE_TTL = 60_000;
+// فحص الكتابة بيكتب كوميت على فرع البيانات، وكل كوميت بيطلب نشرًا على Vercel.
+// عشر دقايق بين الفحوص تكفي للتشخيص وما تستهلكش حصة النشر اليومية.
+const WRITE_PROBE_TTL = 600_000;
 
 const writeOnce = async () => {
   const pathname = probePath("health");
