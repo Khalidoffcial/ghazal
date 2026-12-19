@@ -800,6 +800,11 @@ const unavailable = () => {
 const readStores = () => [blobStore, githubReady() ? githubStore : null, firestoreReady() ? firestoreStore : null].filter(Boolean);
 const writeStores = () => [blobStore, githubReady() ? githubStore : null, firestoreReady() ? firestoreStore : null].filter(Boolean);
 
+// آخر نص فشل في طريق الكتابة، بكلامه هو. الحقل التشخيصي في فحص الصحة يقرأه،
+// فما يقولش «المخزن مش متاح» وهو عارف السبب.
+let lastWriteError = "";
+export const lastWriteFailure = () => lastWriteError;
+
 export const storage = {
   async put(pathname, body, contentType) {
     // الصفحة اللي سجلها على GitHub تفضل عليه: ما ينفعش سجل في Blob وصور في
@@ -813,9 +818,11 @@ export const storage = {
       try {
         const result = await store.put(pathname, body, contentType);
         if (store === blobStore) blobDown = false;
+        lastWriteError = "";
         return result;
       } catch (error) {
         last = error;
+        lastWriteError = describeError(error);
         if (store === blobStore && deadStore(error)) {
           blobDown = true;
           continue;
@@ -963,23 +970,31 @@ const writeOnce = async () => {
   try {
     await storage.put(pathname, Buffer.from(body, "utf8"), "text/plain");
   } catch (error) {
-    return { ok: false, error: describeError(error), landedOn: "none" };
+    return { ok: false, error: lastWriteFailure() || describeError(error), landedOn: "none" };
   }
-  let landedOn = "unknown";
-  if (githubReady() && (await githubStore.get(pathname).catch(() => null))) landedOn = "github";
-  else if (await blobStore.get(pathname).catch(() => null)) landedOn = "blob";
+  // على أي مخزن هبطت الكتابة، وهل تقرأ من كل مخزن على حدة.
+  const onGithub = githubReady() ? await githubStore.get(pathname).catch(() => null) : null;
+  const onBlob = await blobStore.get(pathname).catch(() => null);
+  const landedOn = onGithub ? "github" : onBlob ? "blob" : "unknown";
+  // القراءة الموحّدة هي اللي الصفحات بتستعملها، فهي الحكم.
   let ok = false;
   let error = "";
   try {
     const read = await storage.get(pathname);
     const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
     ok = text === body;
-    if (!ok) error = "read_back_mismatch";
+    if (!ok) {
+      error = read
+        ? "read_back_mismatch"
+        : landedOn === "none"
+        ? "read_back_missing"
+        : `read_back_missing:on_${landedOn}`;
+    }
   } catch (failure) {
     error = describeError(failure);
   }
   await storage.remove([pathname]).catch(() => {});
-  return { ok, error, landedOn };
+  return { ok, error, landedOn, readable: { github: Boolean(onGithub), blob: Boolean(onBlob) } };
 };
 
 const writeRoundTrip = () => {
@@ -1063,7 +1078,7 @@ export const probeStorage = async () => {
     writeError: write.error,
     backends: {
       reads,
-      writes: { landedOn: write.landedOn, ok: write.ok, error: write.error },
+      writes: { landedOn: write.landedOn, ok: write.ok, error: write.error, readable: write.readable || null },
       blob: blobWrite,
       github: githubWrite,
     },
