@@ -803,15 +803,24 @@ const writeStores = () => [blobStore, githubReady() ? githubStore : null, firest
 // آخر نص فشل في طريق الكتابة، بكلامه هو. الحقل التشخيصي في فحص الصحة يقرأه،
 // فما يقولش «المخزن مش متاح» وهو عارف السبب.
 let lastWriteError = "";
+let lastWriteStore = "";
 export const lastWriteFailure = () => lastWriteError;
+export const lastWriteBackend = () => lastWriteStore;
 
 export const storage = {
   async put(pathname, body, contentType) {
+    lastWriteError = "";
+    lastWriteStore = "";
     // الصفحة اللي سجلها على GitHub تفضل عليه: ما ينفعش سجل في Blob وصور في
     // GitHub.
     if (!localDir() && githubReady()) {
       const onGithub = await githubStore.get(pathname).catch(() => null);
-      if (onGithub) return githubStore.put(pathname, body, contentType);
+      if (onGithub) {
+        const result = await githubStore.put(pathname, body, contentType);
+        lastWriteError = "";
+        lastWriteStore = "github";
+        return result;
+      }
     }
     let last = null;
     for (const store of writeStores()) {
@@ -819,6 +828,7 @@ export const storage = {
         const result = await store.put(pathname, body, contentType);
         if (store === blobStore) blobDown = false;
         lastWriteError = "";
+        lastWriteStore = store === blobStore ? "blob" : store === githubStore ? "github" : "firestore";
         return result;
       } catch (error) {
         last = error;
@@ -972,29 +982,31 @@ const writeOnce = async () => {
   } catch (error) {
     return { ok: false, error: lastWriteFailure() || describeError(error), landedOn: "none" };
   }
-  // على أي مخزن هبطت الكتابة، وهل تقرأ من كل مخزن على حدة.
-  const onGithub = githubReady() ? await githubStore.get(pathname).catch(() => null) : null;
-  const onBlob = await blobStore.get(pathname).catch(() => null);
-  const landedOn = onGithub ? "github" : onBlob ? "blob" : "unknown";
-  // القراءة الموحّدة هي اللي الصفحات بتستعملها، فهي الحكم.
+  // نقرأ من المخزن اللي قبل الكتابة نفسه، لا من القراءة الموحّدة: الحكم على
+  // الكتابة ما يتعلّقش بترتيب المخازن في القراءة. ومحاولتان، فتعثّر لحظي مش
+  // انهيار.
+  const landedOn = lastWriteBackend() || "unknown";
+  const store = landedOn === "github" ? githubStore : landedOn === "blob" ? blobStore : null;
   let ok = false;
-  let error = "";
-  try {
-    const read = await storage.get(pathname);
-    const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
-    ok = text === body;
-    if (!ok) {
-      error = read
-        ? "read_back_mismatch"
-        : landedOn === "none"
-        ? "read_back_missing"
-        : `read_back_missing:on_${landedOn}`;
+  let error = store ? "" : "unknown_backend";
+  let readError = "";
+  let tries = 0;
+  for (let attempt = 0; attempt < 2 && store && !ok; attempt += 1) {
+    tries += 1;
+    try {
+      const back = await store.get(pathname);
+      const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
+      ok = text === body;
+      if (!ok) error = back ? "read_back_mismatch" : "read_back_missing";
+    } catch (failure) {
+      error = describeError(failure);
+      readError = error;
     }
-  } catch (failure) {
-    error = describeError(failure);
+    if (!ok && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  await storage.remove([pathname]).catch(() => {});
-  return { ok, error, landedOn, readable: { github: Boolean(onGithub), blob: Boolean(onBlob) } };
+  if (store) await store.remove([pathname]).catch(() => {});
+  else await storage.remove([pathname]).catch(() => {});
+  return { ok, error, landedOn, readBack: { tries, error: readError } };
 };
 
 const writeRoundTrip = () => {
@@ -1078,7 +1090,7 @@ export const probeStorage = async () => {
     writeError: write.error,
     backends: {
       reads,
-      writes: { landedOn: write.landedOn, ok: write.ok, error: write.error, readable: write.readable || null },
+      writes: { landedOn: write.landedOn, ok: write.ok, error: write.error, readBack: write.readBack || null },
       blob: blobWrite,
       github: githubWrite,
     },
