@@ -913,22 +913,30 @@ export const storageMode = () => (localDir() ? "local" : accessMode || "unknown"
 // هو، ويُحذف بعد الفحص فلا يتراكم شيء في الأرشيف.
 const probePath = (kind) => `probe/${kind}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.txt`;
 
-// كتابة وقراءة على مخزن واحد: يقول أي مخزن بالضبط رفض الكتابة وبأي نص.
-const probeOne = async (store, pathname, body) => {
+// حالة Blob للكتابة على سطرها: محاولة مباشرة بأول توكن، من غير withAuth، فلا
+// تُلوّث قائمة الطرق المرفوضة ولا تُسقط قراءات Blob في نفس النسخة، وترجع نص
+// رفض المخزن كما هو. وهي الكتابة الوحيدة في الفحص اللي ما بتمسّش حالة النسخة.
+const probeBlobWrite = async (pathname, body) => {
+  const token = tokenCandidates()[0];
+  if (!token) return { ok: false, error: "no_auth" };
+  let sdk = null;
   try {
-    await store.put(pathname, Buffer.from(body, "utf8"), "text/plain");
+    sdk = await blobSdk();
   } catch (error) {
     return { ok: false, error: describeError(error) };
   }
-  try {
-    const back = await store.get(pathname);
-    const text = back ? Buffer.from(back.bytes).toString("utf8") : "";
-    await store.remove([pathname]).catch(() => {});
-    return text === body ? { ok: true, error: "" } : { ok: false, error: "read_back_mismatch" };
-  } catch (error) {
-    await store.remove([pathname]).catch(() => {});
-    return { ok: false, error: describeError(error) };
+  const base = { contentType: "text/plain", addRandomSuffix: false, allowOverwrite: true, token: token.value };
+  for (const access of ["private", "public"]) {
+    try {
+      await sdk.put(pathname, Buffer.from(body, "utf8"), { ...base, access });
+      await sdk.del([pathname], { token: token.value }).catch(() => {});
+      return { ok: true, error: "" };
+    } catch (error) {
+      const fatal = isAuthError(error) || /suspended|quota|exceeded|forbidden/i.test(String((error && error.message) || ""));
+      if (fatal || access === "public") return { ok: false, error: describeError(error) };
+    }
   }
+  return { ok: false, error: "write_failed" };
 };
 
 // قراءة من مخزن واحد: هل يجيب أصلًا. مسار غير موجود يجيب «مفيش» وده نجاح؛
@@ -943,37 +951,47 @@ const probeRead = async (store, pathname) => {
 };
 
 // فحص الكتابة بنفس طريق إنشاء الصفحة: كتابة، ثم قراءة من نفس المسار الفريد،
-// ثم حذف. ويقول على أي مخزن هبطت الكتابة.
+// ثم حذف. ويقول على أي مخزن هبطت الكتابة. محاولتان: تعارض لحظي في الفرع مش
+// معناه إن المخزن واقف.
 let roundTrip = null;
 let roundTripAt = 0;
 const WRITE_PROBE_TTL = 60_000;
+
+const writeOnce = async () => {
+  const pathname = probePath("health");
+  const body = `ghazal probe ${Date.now()}`;
+  try {
+    await storage.put(pathname, Buffer.from(body, "utf8"), "text/plain");
+  } catch (error) {
+    return { ok: false, error: describeError(error), landedOn: "none" };
+  }
+  let landedOn = "unknown";
+  if (githubReady() && (await githubStore.get(pathname).catch(() => null))) landedOn = "github";
+  else if (await blobStore.get(pathname).catch(() => null)) landedOn = "blob";
+  let ok = false;
+  let error = "";
+  try {
+    const read = await storage.get(pathname);
+    const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
+    ok = text === body;
+    if (!ok) error = "read_back_mismatch";
+  } catch (failure) {
+    error = describeError(failure);
+  }
+  await storage.remove([pathname]).catch(() => {});
+  return { ok, error, landedOn };
+};
 
 const writeRoundTrip = () => {
   if (roundTrip && Date.now() - roundTripAt < WRITE_PROBE_TTL) return roundTrip;
   roundTripAt = Date.now();
   roundTrip = (async () => {
-    const pathname = probePath("health");
-    const body = `ghazal probe ${Date.now()}`;
-    try {
-      await storage.put(pathname, Buffer.from(body, "utf8"), "text/plain");
-    } catch (error) {
-      return { ok: false, error: describeError(error), landedOn: "none" };
+    let result = await writeOnce();
+    if (!result.ok) {
+      const second = await writeOnce();
+      if (second.ok) result = second;
     }
-    let landedOn = "unknown";
-    if (githubReady() && (await githubStore.get(pathname).catch(() => null))) landedOn = "github";
-    else if (await blobStore.get(pathname).catch(() => null)) landedOn = "blob";
-    let ok = false;
-    let error = "";
-    try {
-      const read = await storage.get(pathname);
-      const text = read ? Buffer.from(read.bytes).toString("utf8") : "";
-      ok = text === body;
-      if (!ok) error = "read_back_mismatch";
-    } catch (failure) {
-      error = describeError(failure);
-    }
-    await storage.remove([pathname]).catch(() => {});
-    return { ok, error, landedOn };
+    return result;
   })();
   return roundTrip;
 };
@@ -1025,8 +1043,8 @@ export const probeStorage = async () => {
   };
   const write = await writeRoundTrip();
   // حالة Blob للكتابة على سطرها: لو الكتابة نفسها هبطت على Blob فهي مقبولة؛
-  // ولو هبطت على GitHub نجرّب Blob وحده عشان نقول نص رفضه.
-  const blobWrite = write.landedOn === "blob" ? { ok: true, error: "" } : await probeOne(blobStore, probePath("blob"), `ghazal blob probe ${Date.now()}`);
+  // وإلا نسأل Blob وحده، من غير ما نلمس حالة المصادقة في النسخة.
+  const blobWrite = write.landedOn === "blob" ? { ok: true, error: "" } : await probeBlobWrite(probePath("blob"), `ghazal blob probe ${Date.now()}`);
   const githubWrite =
     write.landedOn === "github"
       ? { tested: true, ok: true, error: "" }
